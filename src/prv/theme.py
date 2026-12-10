@@ -311,8 +311,12 @@ QTabBar::tab {
     padding: 8px 16px;
     border-bottom: 3px solid transparent;
     font-size: 13px;
-    font-weight: 600;
 }
+/* No font-weight here on purpose: the Qt 5 stylesheet engine sizes the tab
+   from one font metric and paints the caption with another whenever a
+   sub-control declares a weight, which clipped the leading glyph of the tab
+   captions ("Simulation" rendered as "imulation").  The weight is applied to
+   the tab bar font in code instead (see prv.ui.main_window._build_tabs). */
 QTabBar::tab:selected {
     color: $TEXT_PRIMARY;
     border-bottom: 3px solid $ACCENT_GOLD;

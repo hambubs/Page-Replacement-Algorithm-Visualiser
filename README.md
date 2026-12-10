@@ -1,4 +1,4 @@
-# Page Replacement Algorithm Visualiser (MNF_Project)
+# Comp Arch Project — Page Replacement Algorithm Visualiser
 
 Python desktop visualiser for an MSc DFIS Computer Architecture activity. It
 models a fixed-size physical-memory frame set and compares six page-replacement
@@ -42,6 +42,18 @@ python tools/make_report.py
 
 Charts used in the report are written to `artifacts/charts/`, screenshots to
 `artifacts/screenshots/`, and the report to `artifacts/reports/`.
+
+## MATLAB cross-check oracle
+
+`tools/matlab_oracle.m` is an independent MATLAB re-implementation of all six
+policies. It resolves its own paths, so it can be run from anywhere:
+
+```text
+matlab -batch "run('C:/Users/sahil rai/Downloads/Comp Arch Project/tools/matlab_oracle.m')"
+```
+
+It writes `artifacts/matlab_oracle.csv`, which `tests/test_matlab_oracle.py`
+compares against the Python engine row by row.
 
 ## Project layout
 

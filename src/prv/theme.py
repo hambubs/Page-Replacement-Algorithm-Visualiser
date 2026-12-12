@@ -66,6 +66,20 @@ _SERIES_COLOURS = {
     "Clock": SERIES_EXTRA_2,
 }
 
+#: Line style and marker for each algorithm.  Six curves share only three
+#: colours, so the dash pattern and the marker carry the identity: the
+#: required trio is terracotta, the extras are gold and burnt brown.  The
+#: patterns are also distinct in greyscale, which keeps the charts readable
+#: when they are printed in black and white.
+SERIES_STYLE = {
+    "FIFO": ("-", "o"),
+    "LRU": ("--", "s"),
+    "Optimal": ("-.", "^"),
+    "LFU": (":", "D"),
+    "MRU": ((0, (5, 2)), "v"),
+    "Clock": ((0, (3, 1, 1, 1, 1, 1)), "P"),
+}
+
 
 def series_colour(algorithm: str) -> str:
     return _SERIES_COLOURS.get(algorithm, SERIES_EXTRA)
@@ -202,7 +216,7 @@ QPushButton:focus {
 QPushButton:disabled {
     color: $TEXT_SECONDARY_AA;
     background-color: $BG_CODE;
-    border-color: $ACCENT_ROSE;
+    border: 2px dashed $ACCENT_ROSE;
 }
 QPushButton#stepChip {
     min-width: 26px;
@@ -337,7 +351,7 @@ QTableWidget {
     border-radius: 8px;
 }
 QTableWidget::item {
-    padding: 4px 6px;
+    padding: 2px 6px;
 }
 QHeaderView::section {
     background: $BG_SECONDARY;
@@ -372,6 +386,9 @@ QScrollBar::handle:vertical {
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0;
 }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: $BG_SECONDARY;
+}
 QScrollBar:horizontal {
     background: $BG_SECONDARY;
     height: 10px;
@@ -383,6 +400,9 @@ QScrollBar::handle:horizontal {
 }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
     width: 0;
+}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: $BG_SECONDARY;
 }
 QFrame#frameCell {
     background: $BG_CODE;

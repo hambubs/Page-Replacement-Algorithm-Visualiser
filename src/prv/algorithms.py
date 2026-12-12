@@ -51,6 +51,13 @@ class _Policy:
 
     def choose_victim(self, frames: Sequence[Optional[int]], step: int,
                       index: ReferenceIndex) -> int:
+        """Return the slot to evict.
+
+        Precondition: every slot in ``frames`` holds a page (no ``None``).
+        The engine calls this only after it has filled every empty frame, so
+        implementations may index ``frames[slot]`` without a ``None`` guard.
+        """
+
         raise NotImplementedError
 
 

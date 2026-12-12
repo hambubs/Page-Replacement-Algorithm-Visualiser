@@ -36,12 +36,26 @@ python -m pytest -q
 
 ```text
 python tools/make_architecture_diagram.py
+python tools/make_charts.py
 python tools/capture_screenshots.py
+python tools/verify_screenshots.py
 python tools/make_report.py
 ```
 
 Charts used in the report are written to `artifacts/charts/`, screenshots to
 `artifacts/screenshots/`, and the report to `artifacts/reports/`.
+
+`tools/verify_screenshots.py` reads the captured PNGs back and checks the
+claims the report makes about them (all thirteen step rows and all six
+algorithm rows are visible, the expected colours are present, no scrollbar
+groove is painted off-palette). `tools/make_report.py` builds the DOCX and
+then re-opens it with `tools/verify_report.py`, which checks the embedded
+images against their source files and the tables against `prv.engine.run`;
+the build fails if either verification fails.
+
+If you change the interface, re-run the capture and the report build before
+running the tests: `tests/test_evidence_tools.py` fails when the committed
+evidence no longer matches the code.
 
 ## MATLAB cross-check oracle
 
@@ -53,19 +67,52 @@ matlab -batch "run('C:/Users/sahil rai/Downloads/Comp Arch Project/tools/matlab_
 ```
 
 It writes `artifacts/matlab_oracle.csv`, which `tests/test_matlab_oracle.py`
-compares against the Python engine row by row.
+compares against the Python engine row by row. The script prints the MATLAB
+version, the script path and the output path, so the captured console output
+in `artifacts/matlab_run.log` records exactly which run produced the CSV.
+(MATLAB writes UTF-16 on Windows; the transcript in the repository is stored
+as UTF-8 with the same text so that it stays readable in a diff, and the
+report's reader accepts either encoding.)
 
 ## Project layout
 
 - `src/prv/` — simulation engine, algorithms, theme, Qt interface, charts, DOCX report.
-- `tests/` — hand-traced golden values, invariants, validation, contrast, MATLAB parity.
-- `tools/` — architecture diagram, screenshot capture, report assembly, MATLAB oracle.
+- `tests/` — hand-traced golden values, invariants, validation, contrast, MATLAB parity, evidence checks.
+- `tools/` — architecture diagram, screenshot capture and verification, report assembly and verification, submission packaging, MATLAB oracle.
 - `samples/` — bundled workloads and expected fault counts.
-- `notebooks/` — Jupyter demonstration of the same engine.
+- `notebooks/` — Jupyter demonstration of the same engine, executed with its outputs saved.
+
+## Package the submission
+
+```text
+python tools/package_submission.py
+```
+
+Writes `dist/Comp_Arch_Project_Submission.zip` containing the source, tests,
+tools, samples, executed notebook, documentation, charts, screenshots and the
+DOCX report.
 
 ## Honest status
 
-The simulation engine and automated tests are the authority for the fault
-counts. Physical demonstration, the DOCX report and MATLAB parity must be
-regenerated and checked before submission; intermediate claims are marked
-UNVERIFIED until those commands have run.
+The simulation engine and the automated tests are the authority for the fault
+counts, and the evidence pack has been generated on this machine:
+
+- `python -m pytest -q` — 514 passed, 1 skipped (the skip is a tab-caption
+  raster comparison that cannot run on the offscreen Qt platform; its
+  structural check still runs).
+- `artifacts/matlab_oracle.csv` — 30 rows written by MATLAB R2026b Update 1
+  (version 26.2.0.3433840) via `tools/matlab_oracle.m`, captured in
+  `artifacts/matlab_run.log`; every row agrees with the Python engine.
+- `artifacts/contrast_report.csv` — 19 of 19 required colour pairs pass
+  WCAG AA normal (4.5:1); two optional legacy-token pairs are documented
+  failures in the report.
+- `artifacts/screenshots/` (6, captured at 1280 x 1000),
+  `artifacts/charts/` (4) and `docs/architecture_diagram.png` (1) — generated
+  by the commands above and checked by `tools/verify_screenshots.py`.
+- `artifacts/reports/` — the DOCX report, rebuilt by `tools/make_report.py`
+  and verified against the code by `tools/verify_report.py`.
+
+What remains UNVERIFIED is stated explicitly in the report's verification
+status table: the MATLAB oracle covers the six policies on the five bundled
+workloads only, and the wall-clock timings are a property of this machine
+rather than of the algorithms.

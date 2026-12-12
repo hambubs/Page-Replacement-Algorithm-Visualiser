@@ -34,6 +34,11 @@ REFERENCE = "7 0 1 2 0 3 0 4 2 3 0 3 2"
 INVALID_REFERENCE = "7 x 1"
 WATCHDOG_MS = 90_000
 
+#: Capture size. 1280 x 1000 is tall enough for the Step Table to show all
+#: thirteen rows of the textbook trace and for the Comparison tab to show
+#: both charts and all six algorithm rows at once, with no scrolling.
+WINDOW_SIZE = (1280, 1000)
+
 # (filename, settle delay after the action in ms, action)
 SequenceStep = Tuple[str, int, Optional[Callable[[MainWindow], None]]]
 
@@ -102,7 +107,7 @@ def main() -> int:
     app.setStyleSheet(theme.qss())
 
     window = MainWindow()
-    window.resize(1280, 820)
+    window.resize(*WINDOW_SIZE)
     window.show()
 
     captured: List[Tuple[str, Path]] = []

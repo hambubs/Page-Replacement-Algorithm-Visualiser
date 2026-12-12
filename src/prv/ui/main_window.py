@@ -61,7 +61,7 @@ from prv.algorithms import ALGORITHMS
 from prv.engine import compare, run
 from prv.models import RunResult
 from prv.stats import percent
-from prv.ui.widgets import FrameCell, StatCell, StepChip, repolish
+from prv.ui.widgets import FrameCell, MessageBadge, StatCell, StepChip, repolish
 from prv.validation import InputError, parse_reference
 
 EMPTY_GRID_TEXT = "Press Run to simulate the reference string."
@@ -75,12 +75,18 @@ def _configure_table(table: QTableWidget) -> None:
     """Shared table presentation: read-only rows, alternating colours."""
 
     table.verticalHeader().setVisible(False)
+    # Pin the row height: the stylesheet's item padding otherwise leaves the
+    # section size to the font metrics, which makes the table height (and so
+    # whether a table scrolls) depend on when it was measured.
+    table.verticalHeader().setDefaultSectionSize(30)
     table.setEditTriggers(QAbstractItemView.NoEditTriggers)
     table.setSelectionBehavior(QAbstractItemView.SelectRows)
     table.setSelectionMode(QAbstractItemView.SingleSelection)
     table.setAlternatingRowColors(True)
     table.setWordWrap(False)
-    table.horizontalHeader().setStretchLastSection(True)
+    # Stretching the last section was what left one column filling ~70% of
+    # the table; each table now sets its own per-section resize modes.
+    table.horizontalHeader().setStretchLastSection(False)
 
 
 class MainWindow(QMainWindow):
@@ -98,6 +104,7 @@ class MainWindow(QMainWindow):
         self._runs: Dict[str, RunResult] = {}
         self._step: Optional[int] = None  # 1-based step number, like Step.index
         self._updating = False  # re-entrancy guard for programmatic selection
+        self._last_error_message = None  # last validation error sent to the console
         self.frame_cells: List[FrameCell] = []
 
         central = QWidget(self)
@@ -183,6 +190,7 @@ class MainWindow(QMainWindow):
         self.frames_spin = QSpinBox(card)
         self.frames_spin.setRange(1, 12)
         self.frames_spin.setValue(3)
+        self.frames_spin.valueChanged.connect(self._on_frames_changed)
 
         pace_label = QLabel("ms per step", card)
         self.pace_spin = QSpinBox(card)
@@ -208,10 +216,17 @@ class MainWindow(QMainWindow):
         self._set_variant(self.run_all_button, "ghost")
         self.run_all_button.clicked.connect(self.run_all_algorithms)
 
-        self.warn_badge = QLabel(card)
+        self.warn_badge = MessageBadge(card)
         self.warn_badge.setProperty("badge", "warn")
-        self.warn_badge.setWordWrap(True)
         self.warn_badge.setHidden(True)
+        self.warn_badge.setMaximumWidth(760)
+
+        # Shown when the displayed trace no longer matches the inputs, so a
+        # stale simulation is never mistaken for the current one.
+        self.stale_note = MessageBadge(card)
+        self.stale_note.setProperty("badge", "warn")
+        self.stale_note.setHidden(True)
+        self.stale_note.setMaximumWidth(760)
 
         grid.addWidget(algorithm_label, 0, 0)
         grid.addWidget(self.algorithm_combo, 0, 1)
@@ -238,7 +253,13 @@ class MainWindow(QMainWindow):
             buttons_layout.addWidget(button)
         grid.addWidget(buttons, 1, 4, 1, 2)
 
-        grid.addWidget(self.warn_badge, 2, 0, 1, 6)
+        # The warning and stale-trace badges are compact pills: they sit at
+        # their own width on the left instead of stretching into a full-width
+        # strip that reads like a text field.  Each is a direct child of the
+        # grid: an intermediate QWidget or sub-layout does not propagate a
+        # wrapped label's height-for-width, so the text would be clipped.
+        grid.addWidget(self.warn_badge, 2, 0, 1, 6, Qt.AlignLeft)
+        grid.addWidget(self.stale_note, 3, 0, 1, 6, Qt.AlignLeft)
         grid.setColumnStretch(4, 1)
         grid.setColumnStretch(5, 1)
         return card
@@ -278,6 +299,10 @@ class MainWindow(QMainWindow):
         self.empty_note = QLabel(EMPTY_GRID_TEXT, left)
         self.empty_note.setObjectName("noteLabel")
         self.empty_note.setWordWrap(True)
+        # The note belongs directly under the heading, not floating in the
+        # middle of the card: it keeps its natural height and the card puts
+        # the remaining space below it.
+        self.empty_note.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         left_layout.addWidget(self.empty_note)
 
         self.grid_host = QWidget(left)
@@ -305,6 +330,7 @@ class MainWindow(QMainWindow):
         self.chip_group = QButtonGroup(self)
         self.chip_group.setExclusive(True)
         self.chip_group.idClicked.connect(self._on_chip_clicked)
+        left_layout.addStretch(1)
 
         # Right card: event timeline.
         right = QFrame(splitter)
@@ -343,11 +369,13 @@ class MainWindow(QMainWindow):
         self.step_table = QTableWidget(0, len(STEP_TABLE_HEADERS), card)
         self.step_table.setHorizontalHeaderLabels(STEP_TABLE_HEADERS)
         _configure_table(self.step_table)
+        # Six equal columns: every column carries a short value, so even
+        # widths read better than one column stretched across the table.
         self.step_table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeToContents
+            QHeaderView.Stretch
         )
         self.step_table.cellClicked.connect(self._on_step_table_clicked)
-        layout.addWidget(self.step_table)
+        layout.addWidget(self.step_table, 1)
         return card
 
     def _build_comparison_tab(self) -> QWidget:
@@ -379,8 +407,10 @@ class MainWindow(QMainWindow):
         self.comparison_table = QTableWidget(0, len(COMPARISON_HEADERS), card)
         self.comparison_table.setHorizontalHeaderLabels(COMPARISON_HEADERS)
         _configure_table(self.comparison_table)
+        # Six equal columns: the table is a compact summary, and equal widths
+        # keep the numbers next to their algorithm names.
         self.comparison_table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeToContents
+            QHeaderView.Stretch
         )
         outer.addWidget(self.comparison_table)
         return card
@@ -417,7 +447,11 @@ class MainWindow(QMainWindow):
         self.ledger_table.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeToContents
         )
-        outer.addWidget(self.ledger_table, 1)
+        # A two-column ledger reads best at its natural width; stretching it
+        # across the card pushed the fault counts far from their algorithms.
+        self.ledger_table.setMaximumWidth(420)
+        outer.addWidget(self.ledger_table)
+        outer.addStretch(1)
         return card
 
     # ----------------------------------------------------------------- console
@@ -558,6 +592,7 @@ class MainWindow(QMainWindow):
         self._update_stats()
         self._update_comparison()
         self._update_summary_ledger()
+        self._update_stale_note()
 
     def _validated_reference(self) -> Optional[tuple]:
         try:
@@ -579,18 +614,78 @@ class MainWindow(QMainWindow):
         try:
             parse_reference(self.reference_edit.text())
         except InputError as exc:
-            self._show_warn(str(exc))
+            # Log the first failure of an edit, not every keystroke: the
+            # console should record the mistake once, in the error colour.
+            message = str(exc)
+            if message != self._last_error_message:
+                self._log_error(message)
+                self._last_error_message = message
+            self._show_warn(message)
             self.run_button.setEnabled(False)
         else:
             self._clear_warn()
             self.run_button.setEnabled(True)
-        # An edit after a run leaves the displayed trace stale; Step stays off
-        # until the (new) reference string has been run again.
-        self.step_button.setEnabled(self._result is not None)
+            self._last_error_message = None
+        # An edit after a run leaves the displayed trace stale, so Step is only
+        # enabled while the reference string and the frame count still match
+        # the trace that was actually simulated.
+        self.step_button.setEnabled(self._trace_matches_inputs())
+        self._update_stale_note()
+
+    def _trace_matches_inputs(self) -> bool:
+        """True when the displayed trace was produced by the current inputs.
+
+        Comparing the *parsed* reference means that re-spacing or re-comma-ing
+        the same string does not invalidate the trace.
+        """
+
+        result = self._result
+        if result is None:
+            return False
+        try:
+            reference = parse_reference(self.reference_edit.text())
+        except InputError:
+            return False
+        return (
+            reference == result.reference
+            and self.frames_spin.value() == result.frame_count
+        )
+
+    def _on_frames_changed(self, _value: int) -> None:
+        """A frame-count change makes the displayed trace stale too."""
+
+        self.step_button.setEnabled(self._trace_matches_inputs())
+        self._update_stale_note()
+
+    def _update_stale_note(self) -> None:
+        """Say so when the visible trace no longer matches the current input.
+
+        The trace is deliberately not wiped when the input changes: the user
+        may be mid-edit and would lose the run they are inspecting. Instead
+        the mismatch is stated on screen, so a stale simulation can never be
+        mistaken for the current one.
+        """
+
+        result = self._result
+        if result is None or self._trace_matches_inputs():
+            self.stale_note.setHidden(True)
+            return
+        self._set_message_badge(
+            self.stale_note,
+            "Inputs changed \u2014 this view still shows the previous run "
+            f"({result.algorithm}, {result.references} references, "
+            f"{result.frame_count} frames). Press Run to simulate the current "
+            "input.",
+        )
 
     def _show_warn(self, message: str) -> None:
-        self.warn_badge.setText(message)
-        self.warn_badge.setHidden(False)
+        self._set_message_badge(self.warn_badge, message)
+
+    @staticmethod
+    def _set_message_badge(label: MessageBadge, message: str) -> None:
+        """Replace a message badge's text and show it."""
+
+        label.set_message(message)
 
     def _clear_warn(self) -> None:
         self.warn_badge.setText("")
@@ -671,7 +766,10 @@ class MainWindow(QMainWindow):
         result = self._result
         if result is None or self._step is None or not result.steps:
             return
-        step = result.steps[min(self._step, len(result.steps)) - 1]
+        # Clamp explicitly: ``min(self._step, len(...)) - 1`` would wrap to the
+        # last step if ``_step`` were ever 0, silently showing the wrong row.
+        step_number = max(1, min(self._step, len(result.steps)))
+        step = result.steps[step_number - 1]
 
         for cell in self.frame_cells:
             page = step.frames[cell.slot] if cell.slot < len(step.frames) else None
@@ -744,6 +842,28 @@ class MainWindow(QMainWindow):
                 if column:
                     item.setTextAlignment(Qt.AlignCenter)
                 table.setItem(row, column, item)
+        self._fit_ledger()
+
+    def _fit_ledger(self) -> None:
+        """Size the ledger to its six rows and two columns exactly.
+
+        A two-column ledger is unreadable if it scrolls (the sixth algorithm
+        disappears) or if it is much wider than its content (a white gap
+        beside the counts), so both dimensions are pinned to the content.
+        """
+
+        table = self.ledger_table
+        table.resizeColumnsToContents()
+        rows_height = table.verticalHeader().length()
+        if not rows_height:
+            rows_height = table.rowHeight(0) * table.rowCount()
+        table.setFixedHeight(rows_height + table.horizontalHeader().height() + 4)
+        columns_width = sum(
+            table.columnWidth(column) for column in range(table.columnCount())
+        )
+        table.setFixedWidth(
+            columns_width + 2 * table.frameWidth() + 2
+        )
 
     # -------------------------------------------------------------- comparison
 
@@ -768,6 +888,16 @@ class MainWindow(QMainWindow):
                 if column:
                     item.setTextAlignment(Qt.AlignCenter)
                 table.setItem(row, column, item)
+        # Claim exactly the height the six rows need, so the table never
+        # scrolls: all six algorithms stay readable at the same time.  The
+        # vertical header knows the real row heights; the default section
+        # size is only a guess until the rows are laid out.
+        rows_height = table.verticalHeader().length()
+        if not rows_height:
+            rows_height = table.rowHeight(0) * table.rowCount()
+        table.setFixedHeight(
+            rows_height + table.horizontalHeader().height() + 4
+        )
         self._update_comparison_charts()
 
     def _update_comparison_charts(self) -> None:

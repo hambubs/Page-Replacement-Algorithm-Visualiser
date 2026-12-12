@@ -42,9 +42,12 @@ FONT_SIZE = 9.0
 TITLE_SIZE = 11.0
 
 #: Bottom strip reserved for the caption-level note on the bar chart.
-#: Two caption lines need more room than one, so 12% of the figure height
-#: is kept clear below the axes.
-CAPTION_RECT = (0.0, 0.12, 1.0, 0.88)
+#: The note is two lines of 9 pt text, so the strip has to be tall enough
+#: for the text itself, not a fixed fraction of the figure: a fraction that
+#: fits at the 7.0 x 3.6 in export size collides with the x-axis label when
+#: the same figure is drawn into a shorter canvas (the in-app charts are
+#: about 3 in tall). 0.20 leaves room for both note lines and the label.
+CAPTION_RECT = (0.0, 0.20, 1.0, 0.80)
 
 _CHART_RC = {
     "font.family": theme.FONT_MONO,
@@ -118,11 +121,33 @@ def _style_axes(ax: Axes, grid_axis: str = "y") -> Axes:
     return ax
 
 
-def _deck_legend(ax: Axes) -> None:
-    """Frame the legend in the deck palette so it sits on ivory, never black."""
+def _series_style(name: str):
+    """Dash pattern, marker and fill for one algorithm's curve.
+
+    The palette gives the required trio one colour and the extras two, so
+    the line style and the marker are what tell the six curves apart.
+    Alternating filled and hollow markers keeps coincident points readable:
+    where two policies agree, the hollow marker shows through the filled
+    one instead of being hidden underneath it.
+    """
+
+    linestyle, marker = theme.SERIES_STYLE.get(name, ("-", "o"))
+    hollow = name in ("LRU", "LFU")
+    return linestyle, marker, hollow
+
+
+def _deck_legend(ax: Axes, loc: str = "best", ncol: int = 1) -> None:
+    """Frame the legend in the deck palette so it sits on ivory, never black.
+
+    ``loc`` is chosen per chart so the legend never covers data: the
+    cumulative-fault curves rise from left to right, so the lower right of
+    the axes is empty, and the fault-against-frames curves fall, so their
+    lower left is empty.
+    """
 
     legend = ax.legend(
-        loc="best",
+        loc=loc,
+        ncol=ncol,
         frameon=True,
         facecolor=theme.CHART_FACE,
         edgecolor=theme.ACCENT_ROSE,
@@ -292,7 +317,23 @@ def build_hits_vs_faults(runs: Dict[str, RunResult]) -> Figure:
         ax.set_title("Hits and page faults per algorithm")
         ax.set_xlabel("Algorithm")
         ax.set_ylabel("References")
-        _deck_legend(ax)
+        # Every bar has the same total height, so no corner inside the axes
+        # is free; the two-entry legend goes under the x-axis label instead.
+        legend = ax.legend(
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.16),
+            ncol=2,
+            frameon=True,
+            facecolor=theme.CHART_FACE,
+            edgecolor=theme.ACCENT_ROSE,
+            framealpha=1.0,
+            borderpad=0.4,
+            handlelength=1.8,
+        )
+        for text in legend.get_texts():
+            text.set_color(theme.TEXT_PRIMARY)
+            text.set_fontfamily(theme.FONT_MONO)
+            text.set_fontsize(FONT_SIZE)
     return figure
 
 
@@ -310,21 +351,27 @@ def build_cumulative_faults(
         for name in names:
             steps = runs[name].steps
             colour = theme.series_colour(name)
+            linestyle, marker, hollow = _series_style(name)
             ys = list(accumulate(1 if step.fault else 0 for step in steps))
             ax.plot(
                 [step.index for step in steps],
                 ys,
                 color=colour,
-                marker="o",
-                markersize=3.0,
-                markerfacecolor=colour,
-                markeredgecolor=theme.CHART_FACE,
-                markeredgewidth=0.4,
+                linestyle=linestyle,
+                marker=marker,
+                markersize=5.0,
+                markerfacecolor=theme.CHART_FACE if hollow else colour,
+                markeredgecolor=colour,
+                markeredgewidth=1.0,
                 label=name,
                 zorder=3,
             )
 
-        if playhead_step is not None:
+        if playhead_step is not None and names and runs[names[0]].steps:
+            # Clamp to the plotted range: a playhead outside it would draw an
+            # invisible line and put its caption in the wrong place.
+            last_step = max(step.index for step in runs[names[0]].steps)
+            playhead_step = max(1, min(int(playhead_step), last_step))
             line = ax.axvline(
                 x=playhead_step,
                 color=theme.ACCENT_SAGE,
@@ -333,17 +380,27 @@ def build_cumulative_faults(
                 zorder=2,
             )
             line.set_gid(f"playhead-{playhead_step}")
+            # Keep the caption inside the figure: when the playhead sits at
+            # the right-hand end of the axis the label is written to its
+            # left, otherwise it would run past the edge and be clipped.
+            right_edge = max(
+                (step.index for step in runs[names[0]].steps), default=0
+            ) if names else 0
+            near_right_edge = playhead_step >= 0.85 * right_edge if right_edge else False
+            # The caption sits at the foot of the axes: the curves climb from
+            # left to right, so the bottom of the plot is the empty corner at
+            # the end of the run, whereas the top is where the curves are.
             ax.annotate(
                 f"step {playhead_step}",
-                xy=(playhead_step, 1.0),
+                xy=(playhead_step, 0.0),
                 xycoords=("data", "axes fraction"),
-                xytext=(4, -3),
+                xytext=(-4 if near_right_edge else 4, 4),
                 textcoords="offset points",
                 fontfamily=theme.FONT_MONO,
                 fontsize=FONT_SIZE,
                 color=theme.ACCENT_SAGE,
-                ha="left",
-                va="top",
+                ha="right" if near_right_edge else "left",
+                va="bottom",
                 zorder=5,
             )
 
@@ -353,7 +410,11 @@ def build_cumulative_faults(
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
         ax.yaxis.set_major_locator(MaxNLocator(integer=True))
         if names:
-            _deck_legend(ax)
+            # The cumulative curves climb from left to right, so the upper
+            # left of the axes is the empty corner; a "best" legend would
+            # land on the first data point, and the lower right is where the
+            # playhead caption goes.
+            _deck_legend(ax, loc="upper left")
     return figure
 
 
@@ -372,15 +433,17 @@ def build_faults_vs_frames(
         for name in names:
             points = sweep[name]
             colour = theme.series_colour(name)
+            linestyle, marker, hollow = _series_style(name)
             ax.plot(
                 [frames for frames, _ in points],
                 [faults for _, faults in points],
                 color=colour,
-                marker="o",
-                markersize=3.0,
-                markerfacecolor=colour,
-                markeredgecolor=theme.CHART_FACE,
-                markeredgewidth=0.4,
+                linestyle=linestyle,
+                marker=marker,
+                markersize=5.0,
+                markerfacecolor=theme.CHART_FACE if hollow else colour,
+                markeredgecolor=colour,
+                markeredgewidth=1.0,
                 label=name,
                 zorder=3,
             )
@@ -391,5 +454,7 @@ def build_faults_vs_frames(
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
         ax.yaxis.set_major_locator(MaxNLocator(integer=True))
         if names:
-            _deck_legend(ax)
+            # The curves fall as frames are added, so the lower left of the
+            # axes is the empty corner.
+            _deck_legend(ax, loc="lower left")
     return figure

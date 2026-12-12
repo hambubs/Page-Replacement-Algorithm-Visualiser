@@ -30,8 +30,9 @@ class Step:
     next_use: Tuple[Optional[int], ...] = ()
     """Absolute step number of each resident page's next use; None means never.
 
-    Populated for every algorithm, but only presented in the UI and report for
-    Optimal, where the value is part of the replacement rule.
+    Populated for every algorithm. The interface presents it for Optimal only,
+    where the value is part of the replacement rule; the report's Appendix A
+    includes it for every trace as supporting data.
     """
 
 

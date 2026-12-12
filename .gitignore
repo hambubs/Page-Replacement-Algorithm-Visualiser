@@ -4,5 +4,5 @@ __pycache__/
 .venv/
 *.egg-info/
 .ipynb_checkpoints/
-artifacts/matlab_run.log
 *.tmp
+dist/

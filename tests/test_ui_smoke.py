@@ -140,6 +140,39 @@ def test_select_step_clamps_to_trace(window):
     assert window.current_step_index() == 1
 
 
+def test_step_button_disabled_when_reference_edited_after_run(window):
+    """A stale trace must not be steppable (regression: Step stayed enabled)."""
+
+    run_reference(window)
+    assert window.step_button.isEnabled()
+
+    window.set_reference_text("1 2 3")
+    assert not window.step_button.isEnabled()
+
+    # Re-typing the *same* reference (with different spacing) is not an edit:
+    # the displayed trace still matches the parsed reference.
+    window.set_reference_text(REFERENCE.replace(" ", "  "))
+    assert window.step_button.isEnabled()
+
+
+def test_step_button_disabled_when_frame_count_changed_after_run(window):
+    run_reference(window)
+    assert window.step_button.isEnabled()
+
+    window.frames_spin.setValue(4)
+    assert not window.step_button.isEnabled()
+
+    window.frames_spin.setValue(3)  # back to the frame count that was run
+    assert window.step_button.isEnabled()
+
+
+def test_invalid_input_disables_both_run_and_step_after_a_run(window):
+    run_reference(window)
+    window.set_reference_text("7 x 1")
+    assert not window.run_button.isEnabled()
+    assert not window.step_button.isEnabled()
+
+
 def test_stats_update_after_run(window):
     run_reference(window)
     assert window.stat_cells["references"].value_text == "13"
@@ -184,3 +217,142 @@ def test_next_use_column_only_for_optimal(window):
     window.run_selected()
     # Page 1 referenced at step 1 is next used at step 4.
     assert window.step_table.item(0, 5).text() == "4"
+
+
+# ---------------------------------------------------------------------------
+# Regression tests for the evidence-pack fixes (visual audit, 11 Dec 2026)
+# ---------------------------------------------------------------------------
+
+
+def test_eviction_is_stated_in_words_not_only_by_the_dashed_outline(window):
+    run_reference(window)
+    window.select_step(4)  # page 2 faults and evicts page 7 from frame 1
+
+    fault_cells = [cell for cell in window.frame_cells if "FAULT" in cell.state_text]
+    assert len(fault_cells) == 1
+    # The frame that evicted a page says so in words, so the eviction does
+    # not depend on the low-contrast dashed outline alone.
+    assert "EVICTED" in fault_cells[0].state_text
+    assert fault_cells[0].property("evicted") == "true"
+
+
+def test_stale_trace_is_flagged_after_the_input_changes(window):
+    run_reference(window)
+    assert window.stale_note.isHidden()  # inputs still match the trace
+
+    window.set_reference_text("7 0 1 2 0 3 0 4 2 3 0 3 1")
+    assert not window.stale_note.isHidden()
+    assert "previous run" in window.stale_note.text()
+
+    # Re-entering the original string makes the trace current again.
+    window.set_reference_text(REFERENCE)
+    assert window.stale_note.isHidden()
+
+
+def test_stale_trace_is_flagged_when_the_frame_count_changes(window):
+    run_reference(window)
+    window.frames_spin.setValue(4)
+    assert not window.stale_note.isHidden()
+    assert "previous run" in window.stale_note.text()
+
+
+def test_no_trace_leaves_no_stale_note(window):
+    window.set_reference_text("7 x 1")
+    assert window.stale_note.isHidden()
+
+
+def test_invalid_input_is_logged_once_in_the_console(window):
+    window.set_reference_text("7 x 1")
+    assert "x" in window.console.toPlainText()
+    errors = window.console.toPlainText().count("not a valid page number")
+    assert errors == 1
+
+    # Typing more characters must not add a second copy of the error.
+    window.set_reference_text("7 x 1 2")
+    assert window.console.toPlainText().count("not a valid page number") == 1
+
+
+def test_step_table_shows_every_row_without_scrolling(window, qapp):
+    window.resize(1280, 1000)
+    window.show()
+    run_reference(window)
+    window.tabs.setCurrentIndex(1)
+    QApplication.processEvents()
+
+    table = window.step_table
+    assert table.rowCount() == 13
+    # The viewport is the rows area: it excludes the header and the frame.
+    assert table.viewport().height() >= table.rowHeight(0) * 13
+    assert not table.verticalScrollBar().isVisible()
+
+
+def test_comparison_table_shows_all_six_algorithms_without_scrolling(window, qapp):
+    window.resize(1280, 1000)
+    window.show()
+    run_reference(window)
+    window.run_all_algorithms()
+    window.tabs.setCurrentIndex(2)
+    QApplication.processEvents()
+
+    table = window.comparison_table
+    assert table.rowCount() == 6
+    assert table.viewport().height() >= table.rowHeight(0) * 6
+    assert not table.verticalScrollBar().isVisible()
+
+
+def test_message_badges_are_tall_enough_for_their_wrapped_text(window, qapp):
+    """A wrapping notice must not be clipped to a single line.
+
+    The stylesheet-aware size hint of a word-wrapped QLabel ignores the
+    wrapped height, so without MessageBadge the second line of every notice
+    is silently cut off.
+    """
+
+    window.resize(1280, 1000)
+    window.show()
+    run_reference(window)
+    window.set_reference_text("7 x 1")  # invalid: warn + stale note
+    for _ in range(6):
+        QApplication.processEvents()
+
+    for badge in (window.warn_badge, window.stale_note):
+        assert not badge.isHidden()
+        assert badge.text()
+        needed = badge.heightForWidth(badge.width())
+        assert badge.height() >= needed, (
+            f"{badge.text()[:40]!r} needs {needed} px at {badge.width()} px wide "
+            f"but has {badge.height()} px"
+        )
+
+
+def test_summary_ledger_shows_all_six_algorithms_without_scrolling(window, qapp):
+    window.resize(1280, 1000)
+    window.show()
+    run_reference(window)
+    window.run_all_algorithms()
+    window.tabs.setCurrentIndex(3)
+    for _ in range(4):
+        QApplication.processEvents()
+
+    table = window.ledger_table
+    assert table.rowCount() == 6
+    assert table.viewport().height() >= table.rowHeight(0) * 6
+    assert not table.verticalScrollBar().isVisible()
+    text = [
+        table.item(row, 0).text() for row in range(table.rowCount())
+    ]
+    assert text == ["FIFO", "LRU", "Optimal", "LFU", "MRU", "Clock"]
+    # The ledger is not much wider than its two columns (no white gap).
+    columns = sum(table.columnWidth(c) for c in range(table.columnCount()))
+    assert table.width() <= columns + 20
+
+
+def test_tables_do_not_stretch_one_column_across_the_table(window, qapp):
+    window.resize(1280, 1000)
+    window.show()
+    run_reference(window)
+    QApplication.processEvents()
+
+    for table in (window.step_table, window.comparison_table):
+        widths = [table.columnWidth(c) for c in range(table.columnCount())]
+        assert max(widths) <= 2 * min(widths) + 40, widths

@@ -12,7 +12,14 @@ from typing import Optional
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QColor, QPainter, QPen
-from PyQt5.QtWidgets import QFrame, QLabel, QPushButton, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import (
+    QFrame,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 import prv.theme as theme
 
@@ -120,7 +127,12 @@ class FrameCell(QFrame):
         if state == "hit":
             state_text = "\u2713 HIT"
         elif state == "fault":
-            state_text = "\u2715 FAULT"
+            # On a fault that evicted a page, this frame is also the frame the
+            # page was evicted from, so the cell says so in words: the dashed
+            # outline is a second cue, never the only one.
+            state_text = (
+                "\u2715 FAULT \u00b7 EVICTED" if evicted else "\u2715 FAULT"
+            )
         elif state == "empty":
             state_text = "empty"
         else:
@@ -164,6 +176,56 @@ class StepChip(QPushButton):
     @property
     def step_number(self) -> int:
         return int(self.text())
+
+
+class MessageBadge(QLabel):
+    """A wrapping notice pill that is always as tall as its text needs.
+
+    Qt's stylesheet-aware size hint for a word-wrapped ``QLabel`` ignores the
+    wrapped height: a layout gives the label a single line and clips the rest
+    of the text, so a two-line notice loses its second line.  This class pins
+    its own height to the height-for-width at its current width and re-pins it
+    whenever the text or the width changes, so the pill always matches its
+    content.
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setWordWrap(True)
+        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+        self._refitting = False
+
+    def set_message(self, message: str) -> None:
+        """Replace the message; an empty message hides the badge."""
+
+        self.setText(message)
+        self.setVisible(bool(message))
+        self._refit()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().resizeEvent(event)
+        self._refit()
+
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().showEvent(event)
+        self._refit()
+
+    def _refit(self) -> None:
+        if self._refitting or not self.text():
+            return
+        width = self.width()
+        # Before the first layout a widget has Qt's default 100 px width, so
+        # wrapping at that width would pin the badge to the wrong height.
+        # Fall back to the label's own hint width until the layout is real.
+        if width <= 120:
+            width = max(self.sizeHint().width(), 200)
+        needed = self.heightForWidth(width)
+        if needed > 0 and needed != self.height():
+            self._refitting = True
+            try:
+                self.setFixedHeight(needed)
+            finally:
+                self._refitting = False
 
 
 class StatCell(QFrame):

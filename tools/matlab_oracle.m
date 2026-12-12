@@ -79,6 +79,9 @@ oracle = table(names, algorithms, faultCounts, ...
 writetable(oracle, outputPath);
 
 fprintf('\nIndependent MATLAB page-fault oracle\n');
+fprintf('MATLAB version: %s\n', version);
+fprintf('Script path: %s\n', scriptPath);
+fprintf('Workload path: %s\n', workloadPath);
 disp(oracle);
 fprintf('Wrote %d rows to %s\n', height(oracle), outputPath);
 

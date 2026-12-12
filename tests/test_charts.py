@@ -178,6 +178,22 @@ def test_cumulative_faults_playhead_adds_a_labelled_sage_line(runs):
     assert "step 5" in annotations
 
 
+@pytest.mark.parametrize(
+    "requested, expected",
+    [(0, 1), (-7, 1), (999, 13), (13, 13), (1, 1)],
+)
+def test_cumulative_faults_playhead_is_clamped_to_the_plotted_range(
+    runs, requested, expected
+):
+    """An out-of-range playhead must not draw outside the data or mislabel it."""
+
+    figure = build_cumulative_faults(runs, playhead_step=requested)
+    playhead = _lines(figure)[-1]
+    assert list(playhead.get_xdata()) == [expected, expected]
+    annotations = [text.get_text() for text in figure.axes[0].texts]
+    assert f"step {expected}" in annotations
+
+
 # --- faults vs frames -------------------------------------------------------
 
 def test_faults_vs_frames_plots_every_frame_count(runs):
@@ -211,8 +227,100 @@ def test_faults_vs_frames_defaults_to_twelve():
     assert list(_lines(figure)[0].get_xdata()) == list(range(1, 13))
 
 
-# --- saving -----------------------------------------------------------------
+# --- legibility regressions (visual audit, 11 Dec 2026) -----------------------
 
+
+def _renderer(figure):
+    """A renderer for a bare figure, drawing it into an Agg canvas."""
+
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    canvas = FigureCanvasAgg(figure)
+    canvas.draw()
+    return canvas.get_renderer()
+
+
+def test_cumulative_legend_sits_where_no_curve_runs(runs):
+    """The legend must not cover the first data point of the curves.
+
+    The cumulative curves climb from left to right, so the upper left of the
+    axes is the empty corner; a "best" legend landed on the first point.
+    """
+
+    figure = build_cumulative_faults(runs)
+    axe = figure.axes[0]
+    legend = axe.get_legend()
+    assert legend is not None
+
+    # The legend sits in the upper-left corner of the axes ...
+    renderer = _renderer(figure)
+    legend_box = legend.get_window_extent(renderer)
+    axes_box = axe.bbox
+    assert legend_box.y1 > axes_box.y0 + 0.5 * axes_box.height
+    assert legend_box.x0 < axes_box.x0 + 0.5 * axes_box.width
+
+    # ... and the first data point of every curve is low in the axes, so the
+    # legend cannot cover it.
+    first_point = axe.transData.transform((1, 1))
+    assert first_point[1] < legend_box.y0
+
+
+def test_cumulative_markers_are_large_enough_to_tell_apart(runs):
+    """Six curves share three colours, so the markers must be distinct."""
+
+    figure = build_cumulative_faults(runs)
+    for line, name in zip(_lines(figure), NAMES):
+        assert line.get_markersize() >= 5.0
+        assert line.get_marker() == theme.SERIES_STYLE[name][1]
+
+    # Filled and hollow markers are alternated, so a coincident point shows
+    # the marker underneath instead of hiding it.
+    faces = [line.get_markerfacecolor() for line in _lines(figure)]
+    assert len(set(faces)) > 1
+
+
+def test_playhead_caption_sits_below_the_curves(runs):
+    """The playhead caption must not be printed over a curve."""
+
+    figure = build_cumulative_faults(runs, playhead_step=len(SAMPLE))
+    axe = figure.axes[0]
+    captions = [text for text in axe.texts if text.get_text().startswith("step ")]
+    assert len(captions) == 1
+    caption = captions[0]
+    assert caption.xy[1] == 0.0  # anchored at the bottom of the axes
+    assert caption.get_va() == "bottom"
+
+    # At the last step every curve is high, so the bottom of the axes is free.
+    highest = max(max(line.get_ydata()) for line in _lines(figure))
+    assert axe.transData.transform((len(SAMPLE), highest))[1] > 0.5 * axe.bbox.height
+
+
+def test_bar_chart_caption_never_overlaps_the_axis_label(runs):
+    """The caption note and the x-axis label must not collide.
+
+    The in-app canvas is shorter than the export size, so the caption strip
+    has to be reserved in a way that survives a short canvas.
+    """
+
+    figure = build_faults_per_algorithm(runs)
+    figure.set_size_inches(5.0, 3.0)  # a short canvas, as in the app
+    renderer = _renderer(figure)
+
+    axe = figure.axes[0]
+    label_box = axe.xaxis.label.get_window_extent(renderer)
+    note_boxes = [text.get_window_extent(renderer) for text in figure.texts]
+    assert note_boxes
+    for box in note_boxes:
+        overlap = not (
+            label_box.x1 < box.x0
+            or box.x1 < label_box.x0
+            or label_box.y1 < box.y0
+            or box.y1 < label_box.y0
+        )
+        assert not overlap, (label_box, box)
+
+
+# --- saving -----------------------------------------------------------------
 @pytest.mark.parametrize(
     "builder",
     [

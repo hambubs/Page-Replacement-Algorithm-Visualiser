@@ -126,9 +126,9 @@ def _series_style(name: str):
 
     The palette gives the required trio one colour and the extras two, so
     the line style and the marker are what tell the six curves apart.
-    Alternating filled and hollow markers keeps coincident points readable:
-    where two policies agree, the hollow marker shows through the filled
-    one instead of being hidden underneath it.
+    LRU and LFU get hollow markers and the other four get filled ones, which
+    keeps coincident points readable: where two policies agree, the hollow
+    marker shows through the filled one instead of being hidden underneath it.
     """
 
     linestyle, marker = theme.SERIES_STYLE.get(name, ("-", "o"))

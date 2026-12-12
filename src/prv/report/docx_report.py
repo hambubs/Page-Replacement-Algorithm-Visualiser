@@ -58,7 +58,7 @@ RUBRIC_COLUMNS = ("Criterion", "Excellent", "Good", "Satisfactory", "Needs Impro
 #: The result of the pytest suite, quoted in the report.  It is checked
 #: against a fresh collection by tests/test_evidence_tools.py, so it cannot
 #: go stale without the suite failing.
-PYTEST_SUMMARY = "514 passed, 1 skipped"
+PYTEST_SUMMARY = "517 passed, 1 skipped"
 
 RUBRIC_ROWS = [
     (
@@ -254,15 +254,24 @@ def _add_table(
     return table
 
 
+#: Figures are numbered in document order by _add_figure, so a caption can
+#: never be numbered out of sequence with the figures around it.
+_FIGURE_NUMBER = 0
+
+
 def _add_figure(
     document: Document,
     image_path: Path,
     caption: str,
     width_cm: float = IMAGE_WIDTH_CM,
 ) -> None:
+    """Insert a figure and caption it with the next number in reading order."""
+
+    global _FIGURE_NUMBER
+    _FIGURE_NUMBER += 1
     document.add_picture(str(image_path), width=Cm(width_cm))
     document.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    _add_caption(document, caption)
+    _add_caption(document, f"Figure {_FIGURE_NUMBER}: {caption}")
 
 
 def _iter_steps(result: RunResult):
@@ -728,7 +737,7 @@ def _build_section_4(document: Document, repo_root: Path) -> None:
     _add_figure(
         document,
         diagram_path,
-        "Figure 1: Architecture / block diagram of the Page Replacement Algorithm Visualiser "
+        "Architecture / block diagram of the Page Replacement Algorithm Visualiser "
         "(docs/architecture_diagram.png, produced by tools/make_architecture_diagram.py).",
     )
 
@@ -885,17 +894,22 @@ def _build_section_5(document: Document, repo_root: Path) -> None:
         "visualiser window and nothing from any other application or the desktop. "
         f"They are {_shot_size} PNGs and are embedded at about 15.5 cm wide. "
         "The capture size is tall enough for the Step Table to show all "
-        "thirteen rows of the textbook trace, for the Comparison tab to "
-        "show both charts and all six algorithm rows, and for the Summary "
-        "tab to show all five statistic tiles and a six-row fault ledger, "
-        "all at once and with no scrolling; tools/verify_screenshots.py "
-        "checks those facts from the pixels of the PNG files.",
+        "thirteen rows of the textbook trace, the Comparison tab to show all "
+        "six algorithm rows, and the Summary tab to show a six-row fault "
+        "ledger, all at once and with no scrolling; "
+        "tools/verify_screenshots.py checks those three row counts and the "
+        "expected colours from the pixels of the PNG files. The two charts on "
+        "the Comparison tab and the five statistic tiles on the Summary tab "
+        "are checked at capture time instead: before each grab, "
+        "tools/capture_screenshots.py asserts that those widgets are visible "
+        "and that their rectangles lie wholly inside the captured window, and "
+        "the capture fails if one is hidden, collapsed or clipped.",
     )
     screenshots_dir = repo_root / "artifacts" / "screenshots"
     _add_figure(
         document,
         screenshots_dir / "01_launch_empty.png",
-        "Figure 6: The empty state before the first run. The reference field is "
+        "The empty state before the first run. The reference field is "
         "blank, the warning badge reads \"Enter at least one page reference.\", "
         "Run and Step are disabled, and the frame grid reads \"Press Run to "
         "simulate the reference string.\"",
@@ -903,7 +917,7 @@ def _build_section_5(document: Document, repo_root: Path) -> None:
     _add_figure(
         document,
         screenshots_dir / "02_simulation_fault_step.png",
-        "Figure 7: The Simulation tab at step 4 of the textbook workload under "
+        "The Simulation tab at step 4 of the textbook workload under "
         "FIFO. Three frame cells show 2 / 0 / 1; the first cell is red and "
         "marked \"✕ FAULT · EVICTED\"; the frame it was loaded into is also "
         "outlined with a dashed gold border; the thirteen step chips, the event "
@@ -912,7 +926,7 @@ def _build_section_5(document: Document, repo_root: Path) -> None:
     _add_figure(
         document,
         screenshots_dir / "03_step_table.png",
-        "Figure 8: The Step Table tab. The columns are Step, Reference, Frames, "
+        "The Step Table tab. The columns are Step, Reference, Frames, "
         "Result, Evicted and Next use, with one row per reference; all thirteen "
         "rows of the textbook trace are visible without scrolling, and row 4 "
         "is highlighted.",
@@ -920,14 +934,14 @@ def _build_section_5(document: Document, repo_root: Path) -> None:
     _add_figure(
         document,
         screenshots_dir / "04_comparison_charts.png",
-        "Figure 9: The Comparison tab. The faults-per-algorithm bars and the "
+        "The Comparison tab. The faults-per-algorithm bars and the "
         "cumulative-fault curves are shown side by side, and the per-algorithm "
         "comparison table below lists all six algorithms without scrolling.",
     )
     _add_figure(
         document,
         screenshots_dir / "05_summary_console.png",
-        "Figure 10: The Summary tab. The five statistic tiles show 13 references, "
+        "The Summary tab. The five statistic tiles show 13 references, "
         "3 hits, 10 faults, a 23.1% hit rate and a 76.9% fault rate; the fault "
         "ledger lists all six algorithms; and the console strip is visible at the "
         "foot of the window.",
@@ -935,13 +949,40 @@ def _build_section_5(document: Document, repo_root: Path) -> None:
     _add_figure(
         document,
         screenshots_dir / "06_invalid_input.png",
-        "Figure 11: The invalid-input validation state. The reference field "
+        "The invalid-input validation state. The reference field "
         "contains \"7 x 1\"; one badge explains that \"x\" is not a valid page "
         "number, a second badge states that the view still shows the previous "
         "run and why, and Run and Step are disabled (their dashed borders "
         "distinguish them from the enabled Reset and Run all). The console "
         "strip logs the same validation error once.",
     )
+
+
+def _read_sample_workloads(
+    repo_root: Path,
+) -> Dict[str, Tuple[Tuple[int, ...], int]]:
+    """Read samples/workloads.csv: workload name -> (reference, frame count)."""
+
+    path = repo_root / "samples" / "workloads.csv"
+    workloads: Dict[str, Tuple[Tuple[int, ...], int]] = {}
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        for row in csv.DictReader(handle):
+            workloads[row["name"]] = (
+                parse_reference(row["reference"]),
+                parse_frames(row["frames"]),
+            )
+    return workloads
+
+
+def _read_expected_faults(repo_root: Path) -> Dict[Tuple[str, str], int]:
+    """Read samples/expected_faults.csv, the authority for fault counts."""
+
+    path = repo_root / "samples" / "expected_faults.csv"
+    expected: Dict[Tuple[str, str], int] = {}
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        for row in csv.DictReader(handle):
+            expected[(row["name"], row["algorithm"])] = int(row["faults"])
+    return expected
 
 
 # ---------------------------------------------------------------------------
@@ -953,19 +994,7 @@ def _build_section_6(document: Document, repo_root: Path) -> None:
     _add_heading(document, "6. Testing and Analysis", level=1)
 
     _add_heading(document, "6.1 Test strategy", level=2)
-    _add_paragraph(
-        document,
-        "Testing uses four complementary techniques: golden-value tests against "
-        "hand-traced workloads, property checks over randomised workloads with "
-        "fixed seeds (one of them exhaustive), a frame-by-frame cross-check "
-        "against a deliberately naive reference implementation, and parity with "
-        "an independent MATLAB oracle. The engine and the interface are tested "
-        "separately so a UI regression cannot hide an engine regression.",
-    )
-    _add_table(
-        document,
-        header=("Technique", "What it establishes", "Evidence"),
-        rows=[
+    technique_rows = [
             (
                 "Golden-value workloads",
                 "Fault counts match hand-traced expectations.",
@@ -1009,7 +1038,23 @@ def _build_section_6(document: Document, repo_root: Path) -> None:
                 "stats, invalid input, run-all.",
                 "tests/test_ui_smoke.py",
             ),
-        ],
+    ]
+    # The count is taken from the rows themselves, so the sentence cannot drift
+    # away from the table it introduces.
+    _add_paragraph(
+        document,
+        f"Testing uses {len(technique_rows)} complementary techniques, listed in "
+        "Table 5: golden-value tests against hand-traced workloads, sampled "
+        "property checks, an exhaustive Optimal-minimality check, a "
+        "frame-by-frame cross-check against a deliberately naive reference "
+        "implementation, parity with an independent MATLAB oracle, a contrast "
+        "audit and UI smoke tests. The engine and the interface are tested "
+        "separately so a UI regression cannot hide an engine regression.",
+    )
+    _add_table(
+        document,
+        header=("Technique", "What it establishes", "Evidence"),
+        rows=technique_rows,
         caption="Table 5: Test strategy and the evidence for each technique.",
         column_widths=(3.3, 5.9, 4.3),
     )
@@ -1021,28 +1066,17 @@ def _build_section_6(document: Document, repo_root: Path) -> None:
         "authority for fault counts) and verified against the engine at build "
         "time. Expected and actual agree on all 30 rows.",
     )
-    workloads_path = repo_root / "samples" / "workloads.csv"
-    expected_path = repo_root / "samples" / "expected_faults.csv"
-    workloads: Dict[str, Tuple[Tuple[int, ...], int]] = {}
-    with workloads_path.open(newline="", encoding="utf-8-sig") as handle:
-        for row in csv.DictReader(handle):
-            workloads[row["name"]] = (
-                parse_reference(row["reference"]),
-                parse_frames(row["frames"]),
-            )
+    workloads = _read_sample_workloads(repo_root)
+    expected_counts = _read_expected_faults(repo_root)
     test_rows: List[List[str]] = []
-    with expected_path.open(newline="", encoding="utf-8-sig") as handle:
-        for row in csv.DictReader(handle):
-            name = row["name"]
-            algorithm = row["algorithm"]
-            expected = int(row["faults"])
-            reference, frames = workloads[name]
-            actual = run(reference, frames, algorithm).faults
-            status = "OK" if actual == expected else "MISMATCH"
-            test_rows.append(
-                [name, reference_display(reference), str(frames), algorithm,
-                 str(expected), str(actual), status]
-            )
+    for (name, algorithm), expected in expected_counts.items():
+        reference, frames = workloads[name]
+        actual = run(reference, frames, algorithm).faults
+        status = "OK" if actual == expected else "MISMATCH"
+        test_rows.append(
+            [name, reference_display(reference), str(frames), algorithm,
+             str(expected), str(actual), status]
+        )
     _add_table(
         document,
         header=("Workload", "Reference string", "Frames", "Algorithm",
@@ -1127,25 +1161,25 @@ def _build_section_6(document: Document, repo_root: Path) -> None:
     _add_figure(
         document,
         charts_dir / "faults_per_algorithm.png",
-        "Figure 2: Page faults per algorithm on the textbook workload (13 references, 3 frames). "
+        "Page faults per algorithm on the textbook workload (13 references, 3 frames). "
         "Produced by tools/make_charts.py from prv.charts.build_faults_per_algorithm.",
     )
     _add_figure(
         document,
         charts_dir / "hits_vs_faults.png",
-        "Figure 3: Hits and page faults per algorithm on the textbook workload. "
+        "Hits and page faults per algorithm on the textbook workload. "
         "Produced by tools/make_charts.py from prv.charts.build_hits_vs_faults.",
     )
     _add_figure(
         document,
         charts_dir / "cumulative_faults.png",
-        "Figure 4: Cumulative page faults per reference step on the textbook workload. "
+        "Cumulative page faults per reference step on the textbook workload. "
         "Produced by tools/make_charts.py from prv.charts.build_cumulative_faults.",
     )
     _add_figure(
         document,
         charts_dir / "faults_vs_frames.png",
-        "Figure 5: Page faults as frames are added (1-12) on the textbook workload. "
+        "Page faults as frames are added (1-12) on the textbook workload. "
         "Produced by tools/make_charts.py from prv.charts.build_faults_vs_frames.",
     )
 
@@ -1307,16 +1341,26 @@ def _build_section_7(document: Document, repo_root: Path) -> None:
         "verified against the engine at build time. It is the assignment's "
         "page-fault comparison table.",
     )
+    # The matrix is rendered from the sample CSVs and re-derived from the
+    # engine here, so no fault count in this table is a typed-in literal.
+    matrix_rows: List[List[str]] = []
+    expected_counts = _read_expected_faults(repo_root)
+    for name, (reference, frames) in _read_sample_workloads(repo_root).items():
+        row = [name, str(frames)]
+        for algorithm in ALGORITHMS:
+            faults = run(reference, frames, algorithm).faults
+            authority = expected_counts[(name, algorithm)]
+            if faults != authority:
+                raise ValueError(
+                    f"{name}/{algorithm}: engine reports {faults} faults but "
+                    f"samples/expected_faults.csv states {authority}"
+                )
+            row.append(str(faults))
+        matrix_rows.append(row)
     _add_table(
         document,
         header=("Workload", "Frames", "FIFO", "LRU", "Optimal", "LFU", "MRU", "Clock"),
-        rows=[
-            ("textbook", "3", "10", "9", "7", "8", "11", "9"),
-            ("belady3", "3", "9", "10", "7", "10", "7", "9"),
-            ("belady4", "4", "10", "8", "6", "8", "6", "10"),
-            ("repeated", "2", "1", "1", "1", "1", "1", "1"),
-            ("single", "1", "1", "1", "1", "1", "1", "1"),
-        ],
+        rows=matrix_rows,
         caption="Table 9: Page-fault counts by workload and algorithm (samples/expected_faults.csv, verified against prv.engine.run).",
         column_widths=(2.0, 1.3, 1.3, 1.3, 1.6, 1.3, 1.3, 1.3),
     )
@@ -1469,11 +1513,16 @@ def _build_section_10(document: Document) -> None:
     )
     _add_paragraph(
         document,
-        "Bibliographic note: entries [2] and [3] were checked against the "
-        "OpenLibrary edition record for the stated ISBN (author list, title, "
-        "edition statement, publisher and publication year). No page numbers "
-        "are quoted for them, and no claim is made about the content of a "
-        "specific page.",
+        "Bibliographic note: entries [2], [3] and [4] were checked against the "
+        "OpenLibrary records for the stated ISBNs. The edition records supplied "
+        "the title, edition statement, publisher and publication year; the "
+        "author lists came from the work records those editions link to, "
+        "because an edition record does not carry the complete author list. "
+        "Entry [1] was checked against its DOI record (volume 5, issue 2, "
+        "pages 78-101). The thresholds and the date quoted from [5] were read "
+        "from the cited W3C page, whose footer states \"Updated 16 November "
+        "2026\". No page numbers are quoted for the textbooks, and no claim is "
+        "made about the content of a specific page.",
     )
 
 
@@ -1543,8 +1592,10 @@ def _build_appendix_b(document: Document) -> None:
     _add_heading(document, "Appendix B: Individual viva questions and answers", level=1)
     _add_paragraph(
         document,
-        "Fifteen questions grouped by topic. Each answer is consistent with this "
-        "report and with the verified engine behaviour.",
+        "24 questions grouped by topic. Each answer is consistent with this "
+        "report and with the verified engine behaviour. The count is checked "
+        "against the number of questions in this appendix by "
+        "tools/verify_report.py.",
     )
 
     _add_heading(document, "(i) Theory of the algorithms", level=2)
@@ -1865,9 +1916,9 @@ def _build_verification_status(document: Document, repo_root: Path) -> None:
             "Verified (regenerated in this session)",
             f"artifacts/charts/, written by tools/make_charts.py; sizes "
             f"{chart_sizes} bytes; each algorithm carries a distinct dash "
-            "pattern and marker, and filled and hollow markers are "
-            "alternated, so the six curves stay readable in greyscale and "
-            "where two policies agree.",
+            "pattern and marker, with hollow markers on LRU and LFU and filled "
+            "markers on the other four (prv.charts._series_style), so the six "
+            "curves stay readable in greyscale and where two policies agree.",
         ),
         (
             "Architecture diagram",
@@ -1885,12 +1936,18 @@ def _build_verification_status(document: Document, repo_root: Path) -> None:
             "Verified",
             "Built by tools/make_report.py, which then re-opens the saved file "
             "with tools/verify_report.py: that tool hashes every embedded image "
-            "against the source PNG it was built from, checks each trace and "
-            "comparison table cell by cell against prv.engine.run, checks that "
-            "the quoted MATLAB release matches artifacts/matlab_run.log, and "
-            "scans the text for stale counts and hard-coded measurements. The "
-            "verification output is printed by that command and the build "
-            "fails if a check does not pass.",
+            "against the source PNG it was built from, checks every trace-table "
+            "row and every workload-matrix cell against prv.engine.run, checks "
+            "the expected-vs-actual test-case table row by row against "
+            "samples/expected_faults.csv and the engine (including that no CSV "
+            "row is missing), checks that figure captions are numbered in "
+            "reading order and that the viva appendix states the number of "
+            "questions it contains, checks that the quoted MATLAB release "
+            "matches artifacts/matlab_run.log, and scans the text for stale "
+            "counts and hard-coded measurements. The verification output is "
+            "printed by that command and the build fails if a check does not "
+            "pass. Its scope is limited in the way the UNVERIFIED list below "
+            "states.",
         ),
     ]
 
@@ -1902,6 +1959,20 @@ def _build_verification_status(document: Document, repo_root: Path) -> None:
         column_widths=(4.0, 2.6, 6.9),
     )
     _add_heading(document, "What remains UNVERIFIED", level=2)
+    _add_bullet(
+        document,
+        "The verifiers check artefacts, not understanding. "
+        "tools/verify_report.py covers the embedded images, the trace tables, "
+        "the workload fault matrix, the expected-vs-actual test-case table, the "
+        "figure numbering, the viva question count and the MATLAB provenance; "
+        "it does not establish that the surrounding prose is correct, complete "
+        "or well argued, and it does not re-read every paragraph. "
+        "tools/verify_screenshots.py checks row counts and colours in the "
+        "captures, not the meaning of what is on screen, and the chart and "
+        "statistic-tile visibility is asserted at capture time rather than "
+        "recognised in the pixels. Those aspects were reviewed by reading the "
+        "document and the captures, which is a judgement and not a test."
+    )
     _add_bullet(
         document,
         "The MATLAB oracle covers the six policies on the five bundled "
@@ -1960,6 +2031,9 @@ def build_report(
     destination = Path(destination)
     repo_root = Path(repo_root)
     destination.parent.mkdir(parents=True, exist_ok=True)
+
+    global _FIGURE_NUMBER
+    _FIGURE_NUMBER = 0
 
     document = Document()
     _style_document(document)

@@ -16,9 +16,11 @@ Checks performed
    cell by cell.
 4. The workload comparison table in the document matches
    ``samples/expected_faults.csv`` and the engine.
-5. The fault-count claims in the prose (textbook and Belady workloads) match
-   the engine.
-6. The document contains no leftover hard-coded timing constants or stale
+5. The expected-vs-actual test-case table matches ``samples/expected_faults.csv``
+   row for row (every workload/algorithm pair, expected, actual and status).
+6. Figure captions are numbered 1..N in reading order, one per embedded image.
+7. The viva appendix states the number of questions it actually contains.
+8. The document contains no leftover hard-coded timing constants or stale
    test counts.
 
 Exit status is 0 only when every check passes.
@@ -209,6 +211,107 @@ def check_comparison_table(document, failures: List[str]) -> None:
     print(f"comparison cells checked against the engine: {checked}")
 
 
+def check_test_case_table(document, failures: List[str]) -> None:
+    """Table 6 (expected vs actual) must match the sample CSVs and the engine.
+
+    This table has a different header from the fault-count matrix, so it needs
+    its own check; without it the document could drift from the authority CSV
+    while every other check still passed.
+    """
+
+    sys.path.insert(0, str(ROOT / "src"))
+    from prv.report.docx_report import (
+        _read_expected_faults,
+        _read_sample_workloads,
+    )
+
+    expected = _read_expected_faults(ROOT)
+    workloads = _read_sample_workloads(ROOT)
+    table = find_table(document, "Workload", "Reference string")
+    if table is None:
+        failures.append("no expected-vs-actual test-case table found")
+        return
+    seen = set()
+    checked = 0
+    for row in table.rows[1:]:
+        cells = [cell.text.strip() for cell in row.cells]
+        if len(cells) != 7:
+            failures.append(f"test-case row with {len(cells)} cells: {cells}")
+            continue
+        name, _reference, frames, algorithm, want, actual, status = cells
+        key = (name, algorithm)
+        seen.add(key)
+        authority = expected.get(key)
+        if authority is None:
+            failures.append(f"test-case row {key} is not in expected_faults.csv")
+            continue
+        reference, frame_count = workloads[name]
+        engine_faults = run(reference, frame_count, algorithm).faults
+        if str(frame_count) != frames:
+            failures.append(
+                f"{key}: document frames {frames} != workloads.csv {frame_count}"
+            )
+        if want != str(authority):
+            failures.append(
+                f"{key}: document expected {want} != CSV {authority}"
+            )
+        if actual != str(engine_faults):
+            failures.append(
+                f"{key}: document actual {actual} != engine {engine_faults}"
+            )
+        if status != ("OK" if engine_faults == authority else "MISMATCH"):
+            failures.append(f"{key}: implausible status {status!r}")
+        checked += 1
+    missing = set(expected) - seen
+    if missing:
+        failures.append(f"test-case table omits CSV rows: {sorted(missing)}")
+    print(
+        f"test-case rows checked against expected_faults.csv and the engine: "
+        f"{checked}"
+    )
+
+
+def check_figure_numbering(document, failures: List[str]) -> None:
+    """Figure captions must run 1, 2, 3 ... in the order they are read."""
+
+    numbers = []
+    for paragraph in document.paragraphs:
+        match = re.match(r"Figure (\d+):", paragraph.text.strip())
+        if match:
+            numbers.append(int(match.group(1)))
+    expected = list(range(1, len(numbers) + 1))
+    if numbers != expected:
+        failures.append(f"figure captions are out of sequence: {numbers}")
+    if len(numbers) != len(document.inline_shapes):
+        failures.append(
+            f"{len(numbers)} figure captions but "
+            f"{len(document.inline_shapes)} embedded images"
+        )
+    print(f"figure captions in reading order: {numbers}")
+
+
+def check_viva_count(document, failures: List[str]) -> None:
+    """The appendix must state the number of questions it really contains."""
+
+    stated = None
+    for paragraph in document.paragraphs:
+        match = re.match(r"(\d+) questions grouped by topic", paragraph.text.strip())
+        if match:
+            stated = int(match.group(1))
+            break
+    actual = sum(
+        1 for paragraph in document.paragraphs
+        if paragraph.text.strip().startswith("Q: ")
+    )
+    if stated is None:
+        failures.append("the viva appendix does not state its question count")
+    elif stated != actual:
+        failures.append(
+            f"the viva appendix states {stated} questions but contains {actual}"
+        )
+    print(f"viva questions: stated {stated}, counted {actual}")
+
+
 def check_matlab_provenance(document, failures: List[str]) -> None:
     """The MATLAB version quoted in the report must come from the log.
 
@@ -307,6 +410,11 @@ def main() -> int:
     print("=== engine agreement ===")
     check_trace_tables(document, failures)
     check_comparison_table(document, failures)
+    check_test_case_table(document, failures)
+    print()
+    print("=== document structure ===")
+    check_figure_numbering(document, failures)
+    check_viva_count(document, failures)
     print()
     print("=== MATLAB provenance ===")
     check_matlab_provenance(document, failures)

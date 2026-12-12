@@ -46,12 +46,18 @@ Charts used in the report are written to `artifacts/charts/`, screenshots to
 `artifacts/screenshots/`, and the report to `artifacts/reports/`.
 
 `tools/verify_screenshots.py` reads the captured PNGs back and checks the
-claims the report makes about them (all thirteen step rows and all six
-algorithm rows are visible, the expected colours are present, no scrollbar
-groove is painted off-palette). `tools/make_report.py` builds the DOCX and
-then re-opens it with `tools/verify_report.py`, which checks the embedded
-images against their source files and the tables against `prv.engine.run`;
-the build fails if either verification fails.
+claims the report makes about them (all thirteen step rows, all six comparison
+rows and all six fault-ledger rows are visible, the expected colours are
+present, no scrollbar groove is painted off-palette). The capture itself
+asserts that both comparison charts and all five statistic tiles are visible
+and wholly inside the captured window, and fails otherwise.
+
+`tools/make_report.py` builds the DOCX and then re-opens it with
+`tools/verify_report.py`, which checks the embedded images against their
+source files, the trace tables and the workload fault matrix against
+`prv.engine.run`, the expected-vs-actual test-case table against
+`samples/expected_faults.csv`, the figure numbering, the viva question count
+and the MATLAB provenance; the build fails if any check fails.
 
 If you change the interface, re-run the capture and the report build before
 running the tests: `tests/test_evidence_tools.py` fails when the committed
@@ -97,7 +103,7 @@ DOCX report.
 The simulation engine and the automated tests are the authority for the fault
 counts, and the evidence pack has been generated on this machine:
 
-- `python -m pytest -q` — 514 passed, 1 skipped (the skip is a tab-caption
+- `python -m pytest -q` — 517 passed, 1 skipped (the skip is a tab-caption
   raster comparison that cannot run on the offscreen Qt platform; its
   structural check still runs).
 - `artifacts/matlab_oracle.csv` — 30 rows written by MATLAB R2026b Update 1

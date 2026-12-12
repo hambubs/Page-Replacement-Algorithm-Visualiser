@@ -27,7 +27,7 @@ from PyQt5.QtCore import QTimer  # noqa: E402
 from PyQt5.QtWidgets import QApplication  # noqa: E402
 
 import prv.theme as theme  # noqa: E402
-from prv.ui.main_window import MainWindow  # noqa: E402
+from prv.ui.main_window import STAT_NAMES, MainWindow  # noqa: E402
 
 OUTPUT_DIR = ROOT / "artifacts" / "screenshots"
 REFERENCE = "7 0 1 2 0 3 0 4 2 3 0 3 2"
@@ -39,8 +39,53 @@ WATCHDOG_MS = 90_000
 #: both charts and all six algorithm rows at once, with no scrolling.
 WINDOW_SIZE = (1280, 1000)
 
-# (filename, settle delay after the action in ms, action)
-SequenceStep = Tuple[str, int, Optional[Callable[[MainWindow], None]]]
+# (filename, settle delay after the action in ms, action, visibility check)
+SequenceStep = Tuple[
+    str,
+    int,
+    Optional[Callable[[MainWindow], None]],
+    Optional[Callable[[MainWindow], None]],
+]
+
+
+def assert_inside_window(window: MainWindow, widget, label: str) -> None:
+    """Fail the capture if a widget the report describes is clipped or hidden.
+
+    A screenshot can only be evidence for a widget that is actually inside the
+    captured rectangle, so this is asserted at capture time rather than claimed.
+    """
+
+    if widget is None or widget.isHidden():
+        raise AssertionError(f"{label}: hidden or missing")
+    rect = widget.rect()
+    rect.moveTo(widget.mapTo(window, rect.topLeft()))
+    if not window.rect().contains(rect):
+        raise AssertionError(
+            f"{label}: rectangle {rect} is not wholly inside the window "
+            f"{window.rect()}"
+        )
+    if rect.width() < 40 or rect.height() < 40:
+        raise AssertionError(f"{label}: collapsed to {rect.size()}")
+
+
+def check_comparison(window: MainWindow) -> None:
+    for label, box in (
+        ("left comparison chart", window.chart_box_left),
+        ("right comparison chart", window.chart_box_right),
+    ):
+        if box.count() != 1:
+            raise AssertionError(f"{label}: {box.count()} canvases, expected 1")
+        assert_inside_window(window, box.itemAt(0).widget(), label)
+    print("  checked: both comparison charts visible and wholly inside the window")
+
+
+def check_summary(window: MainWindow) -> None:
+    for name in STAT_NAMES:
+        assert_inside_window(window, window.stat_cells[name], f"stat tile {name!r}")
+    print(
+        f"  checked: all {len(STAT_NAMES)} statistic tiles visible and wholly "
+        "inside the window"
+    )
 
 
 def grab_window(window: MainWindow, path: Path) -> Path:
@@ -92,12 +137,12 @@ def show_invalid_input(window: MainWindow) -> None:
 
 
 SEQUENCE: Tuple[SequenceStep, ...] = (
-    ("01_launch_empty.png", 600, show_simulation_tab),
-    ("02_simulation_fault_step.png", 400, show_fault_step),
-    ("03_step_table.png", 300, show_step_table),
-    ("04_comparison_charts.png", 700, show_comparison),
-    ("05_summary_console.png", 300, show_summary),
-    ("06_invalid_input.png", 300, show_invalid_input),
+    ("01_launch_empty.png", 600, show_simulation_tab, None),
+    ("02_simulation_fault_step.png", 400, show_fault_step, None),
+    ("03_step_table.png", 300, show_step_table, None),
+    ("04_comparison_charts.png", 700, show_comparison, check_comparison),
+    ("05_summary_console.png", 300, show_summary, check_summary),
+    ("06_invalid_input.png", 300, show_invalid_input, None),
 )
 
 
@@ -127,13 +172,19 @@ def main() -> int:
         if index >= len(SEQUENCE):
             app.exit(0 if not failures else 1)
             return
-        name, delay, action = SEQUENCE[index]
+        name, delay, action, check = SEQUENCE[index]
         target = OUTPUT_DIR / name
 
         def perform() -> None:
             try:
                 if action is not None:
                     action(window)
+                # Settle the layout before checking geometry, exactly as the
+                # grab does, so the check describes the captured pixels.
+                for _ in range(4):
+                    QApplication.processEvents()
+                if check is not None:
+                    check(window)
                 path = grab_window(window, target)
                 captured.append((name, path))
                 print(f"captured {path.resolve()} ({path.stat().st_size} bytes)")

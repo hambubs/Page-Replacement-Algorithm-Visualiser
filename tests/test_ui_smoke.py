@@ -261,6 +261,13 @@ def test_no_trace_leaves_no_stale_note(window):
     assert window.stale_note.isHidden()
 
 
+def test_startup_console_does_not_open_with_a_validation_error(window):
+    """An empty initial field shows the badge but must not log an error."""
+    text = window.console.toPlainText()
+    assert "engine ready" in text
+    assert "Enter at least one page reference." not in text
+
+
 def test_invalid_input_is_logged_once_in_the_console(window):
     window.set_reference_text("7 x 1")
     assert "x" in window.console.toPlainText()

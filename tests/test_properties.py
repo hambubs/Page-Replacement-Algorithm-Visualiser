@@ -12,7 +12,8 @@ T2  Optimal optimality: Belady's optimal policy minimises the number of page
     faults, so for the same workload and frame count
     faults(Optimal) <= faults(P) for every other policy P.
     (Belady, "A study of replacement algorithms for a virtual-storage
-    computer", IBM Systems Journal 5(3), 1966.)
+    computer", IBM Systems Journal 5(2), 78-101, 1966,
+    doi: 10.1147/sj.52.0078.)
 T3  LRU stack property: LRU is a stack algorithm, so adding one more frame can
     never increase its page-fault count.
 T4  Fault-rate identity: fault_ratio == faults / references and

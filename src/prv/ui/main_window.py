@@ -121,7 +121,7 @@ class MainWindow(QMainWindow):
         self._update_stats()
         self._update_comparison()
         self._update_summary_ledger()
-        self._validate_input("")
+        self._validate_input("", log_error=False)
         self._log("engine ready \u00b7 type a reference string and press Run")
 
     # ------------------------------------------------------------------ header
@@ -608,8 +608,13 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------- validation
 
-    def _validate_input(self, _text: str = "") -> None:
-        """Inline validation: warn badge + disabled Run, never a modal dialog."""
+    def _validate_input(self, _text: str = "", log_error: bool = True) -> None:
+        """Inline validation: warn badge + disabled Run, never a modal dialog.
+
+        ``log_error=False`` is used once, for the empty field at start-up: the
+        badge should explain the empty state, but the console must not open
+        with an error the user has not caused.
+        """
 
         try:
             parse_reference(self.reference_edit.text())
@@ -617,7 +622,7 @@ class MainWindow(QMainWindow):
             # Log the first failure of an edit, not every keystroke: the
             # console should record the mistake once, in the error colour.
             message = str(exc)
-            if message != self._last_error_message:
+            if log_error and message != self._last_error_message:
                 self._log_error(message)
                 self._last_error_message = message
             self._show_warn(message)

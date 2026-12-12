@@ -58,6 +58,43 @@ def test_report_matches_the_code_and_the_artefacts():
     assert result.returncode == 0, result.stdout + result.stderr
     assert "RESULT: all checks passed" in result.stdout
     assert "embedded media files: 11" in result.stdout
+    # The claims the report makes about its own verification must really run.
+    assert "test-case rows checked against expected_faults.csv and the engine: 30" in result.stdout
+    assert "figure captions in reading order: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]" in result.stdout
+    assert "viva questions: stated 24, counted 24" in result.stdout
+
+
+def test_figure_numbering_check_rejects_out_of_order_captions():
+    """The figure check must bite, not merely print the numbers."""
+
+    from docx import Document
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import verify_report
+
+    document = Document()
+    document.add_paragraph("Figure 2: captioned second, numbered first")
+    document.add_paragraph("Figure 1: captioned first, numbered second")
+    failures: list = []
+    verify_report.check_figure_numbering(document, failures)
+    assert failures, "out-of-sequence figure captions must be a failure"
+
+
+def test_viva_count_check_rejects_a_wrong_stated_count():
+    """A stated question count that disagrees with the appendix must fail."""
+
+    from docx import Document
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import verify_report
+
+    document = Document()
+    document.add_paragraph("15 questions grouped by topic.")
+    document.add_paragraph("Q: the only question actually present?")
+    document.add_paragraph("A: yes.")
+    failures: list = []
+    verify_report.check_viva_count(document, failures)
+    assert failures, "a wrong stated question count must be a failure"
 
 
 @pytest.mark.skipif(

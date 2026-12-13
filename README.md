@@ -69,8 +69,12 @@ evidence no longer matches the code.
 policies. It resolves its own paths, so it can be run from anywhere:
 
 ```text
-matlab -batch "run('C:/Users/sahil rai/Downloads/Comp Arch Project/tools/matlab_oracle.m')"
+matlab -batch "run('tools/matlab_oracle.m')"
 ```
+
+Run it from the repository root; the script resolves the project root from its
+own location, so it finds `samples/workloads.csv` and `artifacts/` wherever
+the repository was cloned.
 
 It writes `artifacts/matlab_oracle.csv`, which `tests/test_matlab_oracle.py`
 compares against the Python engine row by row. The script prints the MATLAB
@@ -82,11 +86,25 @@ report's reader accepts either encoding.)
 
 ## Project layout
 
-- `src/prv/` — simulation engine, algorithms, theme, Qt interface, charts, DOCX report.
-- `tests/` — hand-traced golden values, invariants, validation, contrast, MATLAB parity, evidence checks.
-- `tools/` — architecture diagram, screenshot capture and verification, report assembly and verification, submission packaging, MATLAB oracle.
-- `samples/` — bundled workloads and expected fault counts.
-- `notebooks/` — Jupyter demonstration of the same engine, executed with its outputs saved.
+```text
+Comp Arch Project/
+├── src/prv/            simulation engine, algorithms, theme, Qt interface, charts, DOCX report
+├── tests/              golden values, invariants, properties, cross-check, MATLAB parity, evidence checks
+├── tools/              diagram, charts, screenshot capture + verification, report build + verification, packaging, MATLAB oracle
+├── samples/            bundled workloads and expected fault counts (the authority for fault counts)
+├── notebooks/          Jupyter demonstration of the same engine, executed with its outputs saved
+├── docs/               architecture / block diagram
+└── artifacts/          committed evidence: charts, screenshots, CSVs and the built DOCX report
+```
+
+`artifacts/` and `docs/` hold generated files, but they are committed on
+purpose: the report embeds them and `tools/verify_report.py` hashes each
+embedded image against its source file, so the evidence in the repository is
+the evidence in the report.
+
+Everything else that a working copy produces — `__pycache__/`,
+`.pytest_cache/`, editor folders and `dist/` — is ignored by `.gitignore` and
+is not part of the published repository.
 
 ## Package the submission
 
@@ -96,7 +114,8 @@ python tools/package_submission.py
 
 Writes `dist/Comp_Arch_Project_Submission.zip` containing the source, tests,
 tools, samples, executed notebook, documentation, charts, screenshots and the
-DOCX report.
+DOCX report. The ZIP is ignored by git: this repository is itself the
+submission, and the ZIP is just a portable copy of it.
 
 ## Honest status
 

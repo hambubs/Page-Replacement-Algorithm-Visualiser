@@ -1,0 +1,18 @@
+# Normalise line endings: text is stored with LF in the repository and
+# checked out with the platform's native endings on each machine.
+* text=auto
+
+*.py text diff=python
+*.md text
+*.txt text
+*.csv text
+*.m text
+*.ipynb text
+
+# Binary evidence: never line-ending converted and never diffed as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.docx binary
+*.zip binary

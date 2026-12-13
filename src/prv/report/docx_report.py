@@ -403,6 +403,28 @@ def _read_matlab_log_paths(repo_root: Path) -> Tuple[Optional[str], Optional[str
     return script_path, output_path
 
 
+def _relative_to_repo(path_text: str, repo_root: Path) -> str:
+    """Show a path recorded in the log relative to the repository.
+
+    The log records the absolute paths MATLAB printed on the machine that ran
+    the oracle.  The report quotes them repository-relative, so a reader who
+    cloned the project elsewhere sees a path that exists in their checkout.
+    MATLAB prints a script path without its extension, so ``.m`` is restored
+    when that is the file in the repository.
+    """
+
+    if not path_text:
+        return path_text
+    candidate = Path(path_text)
+    try:
+        relative = candidate.relative_to(repo_root).as_posix()
+    except ValueError:
+        return path_text
+    if not candidate.exists() and (repo_root / (relative + ".m")).is_file():
+        return relative + ".m"
+    return relative
+
+
 def _image_facts(path: Path) -> Dict[str, object]:
     """Facts about one PNG: byte size, pixel size and colour-pixel counts.
 
@@ -877,8 +899,8 @@ def _build_section_5(document: Document, repo_root: Path) -> None:
     _add_paragraph(document, "python tools/make_report.py", bold=True)
     _add_paragraph(
         document,
-        "The MATLAB oracle is re-run with: matlab -batch \"run("
-        "'C:/Users/sahil rai/Downloads/Comp Arch Project/tools/matlab_oracle.m')\" "
+        "The MATLAB oracle is re-run from the repository root with: matlab "
+        "-batch \"run('tools/matlab_oracle.m')\" "
         "(exact command in README.md). The captured console output of the run "
         "that produced the committed CSV is artifacts/matlab_run.log; it "
         "records the MATLAB version, the script path and the output path.",
@@ -1138,7 +1160,11 @@ def _build_section_6(document: Document, repo_root: Path) -> None:
         "against the engine. The captured console output of the run is "
         "artifacts/matlab_run.log, which records the MATLAB version, the "
         "script path and the output path"
-        + (f" ({_matlab_script})" if _matlab_script else "")
+        + (
+            f" ({_relative_to_repo(_matlab_script, repo_root)})"
+            if _matlab_script
+            else ""
+        )
         + ".",
     )
 
@@ -1776,8 +1802,8 @@ def _build_appendix_c(document: Document, repo_root: Path) -> None:
     _add_heading(document, "Appendix C: How to reproduce every artefact", level=1)
     _add_paragraph(
         document,
-        "All commands are run from the repository root "
-        "(C:\\Users\\sahil rai\\Downloads\\Comp Arch Project). Python is the "
+        "All commands are run from the repository root (the folder you "
+        "cloned, whatever path it has on your machine). Python is the "
         "Anaconda python (python 3.13.5); never py or python3.",
     )
     _add_heading(document, "C.1 Commands", level=2)
@@ -1796,7 +1822,7 @@ def _build_appendix_c(document: Document, repo_root: Path) -> None:
          "python tools/make_report.py"),
         ("Package the submission ZIP", "python tools/package_submission.py"),
         (f"MATLAB oracle ({_matlab_label})",
-         "matlab -batch \"run('C:/Users/sahil rai/Downloads/Comp Arch Project/tools/matlab_oracle.m')\""),
+         "matlab -batch \"run('tools/matlab_oracle.m')\""),
     ]
     _add_table(
         document,
@@ -1881,7 +1907,10 @@ def _build_verification_status(document: Document, repo_root: Path) -> None:
             (
                 f"artifacts/matlab_run.log records the run: "
                 f"{'MATLAB version: ' + matlab_version if matlab_version else 'no version line'}; "
-                f"script {matlab_script or 'not recorded'}; output {matlab_output or 'not recorded'}. "
+                f"script {_relative_to_repo(matlab_script, repo_root) or 'not recorded'}; "
+                f"output {_relative_to_repo(matlab_output, repo_root) or 'not recorded'} "
+                "(the log holds the absolute paths MATLAB printed; they are shown here "
+                "relative to the repository). "
                 "The oracle wrote artifacts/matlab_oracle.csv (30 rows = 5 workloads x 6 "
                 "algorithms) and tests/test_matlab_oracle.py compared every row against the "
                 "Python engine: all 30 agree."

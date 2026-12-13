@@ -2,7 +2,38 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
+venv/
+env/
 *.egg-info/
 .ipynb_checkpoints/
 *.tmp
 dist/
+
+# Tooling and coverage caches
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.bak
+*.orig
+*.swp
+~$*
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local environment files (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Scratch logs; artifacts/matlab_run.log is deliberate evidence and is kept.
+*.log
+!artifacts/matlab_run.log

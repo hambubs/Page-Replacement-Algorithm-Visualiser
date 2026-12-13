@@ -30,6 +30,7 @@ INCLUDE_FILES = (
     "requirements-dev.txt",
     "run_app.py",
     ".gitignore",
+    ".gitattributes",
 )
 
 #: Never copied, wherever they appear.

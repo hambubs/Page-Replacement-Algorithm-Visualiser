@@ -1,7 +1,7 @@
 # Page Replacement Algorithm Visualiser
 
 **MSc DFIS — Computer Architecture activity**  
-**Student:** Sahil Thanveer Ra  
+**Student:** Sahil Thanveer Rai  
 **Register number:** 26MSDFR022
 
 A Python/PyQt5 desktop project that compares page-replacement policies for a fixed set of memory frames. It accepts a reference string, runs the selected policy, and shows the frame contents, page hits, page faults, evicted pages, charts and a summary.

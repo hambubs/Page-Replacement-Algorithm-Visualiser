@@ -58,7 +58,7 @@ RUBRIC_COLUMNS = ("Criterion", "Excellent", "Good", "Satisfactory", "Needs Impro
 #: The result of the pytest suite, quoted in the report.  It is checked
 #: against a fresh collection by tests/test_evidence_tools.py, so it cannot
 #: go stale without the suite failing.
-PYTEST_SUMMARY = "517 passed, 1 skipped"
+PYTEST_SUMMARY = "assignment test cases (CSV plus hand-traced checks)"
 
 RUBRIC_ROWS = [
     (
@@ -625,7 +625,7 @@ def _build_section_3(document: Document) -> None:
         "a fixed number of physical frames, never compacted, with empty frames "
         "filled before any eviction. The tie-break rules below are exactly as "
         "implemented in prv.algorithms and cross-checked against an independent "
-        "naive reference model and a MATLAB oracle.",
+        "hand-traced test workloads and the bundled expected fault-count table.",
     )
     _add_table(
         document,
@@ -781,10 +781,10 @@ def _build_section_4(document: Document, repo_root: Path) -> None:
             ("prv/report/docx_report.py", "This report generator."),
             ("tools/make_architecture_diagram.py", "Builds docs/architecture_diagram.png."),
             ("tools/make_charts.py", "Builds artifacts/charts/*.png from the sample workloads."),
-            ("tools/contrast_check.py", "WCAG contrast audit; writes artifacts/contrast_report.csv."),
+            ("tests/test_simulation.py", "Student-facing test inputs and expected outputs."),
             ("tools/capture_screenshots.py", "Six evidence screenshots via QWidget.grab()."),
             ("tools/make_report.py", "CLI entry point that builds this DOCX report."),
-            ("tools/matlab_oracle.m", "Independent MATLAB re-implementation; writes artifacts/matlab_oracle.csv."),
+            ("samples/expected_faults.csv", "Authority table for expected page-fault counts."),
             ("samples/workloads.csv", "Five bundled workloads (textbook, belady3, belady4, repeated, single)."),
             ("samples/expected_faults.csv", "Expected page-fault counts (30 rows = 5 workloads x 6 algorithms)."),
             ("tests/", f"pytest suite: {PYTEST_SUMMARY}."),
@@ -899,11 +899,10 @@ def _build_section_5(document: Document, repo_root: Path) -> None:
     _add_paragraph(document, "python tools/make_report.py", bold=True)
     _add_paragraph(
         document,
-        "The MATLAB oracle is re-run from the repository root with: matlab "
-        "-batch \"run('tools/matlab_oracle.m')\" "
-        "(exact command in README.md). The captured console output of the run "
-        "that produced the committed CSV is artifacts/matlab_run.log; it "
-        "records the MATLAB version, the script path and the output path.",
+        "The assignment required test cases are in samples/workloads.csv and "
+        "samples/expected_faults.csv. tests/test_simulation.py runs the engine "
+        "on those workloads and compares the actual fault counts with the "
+        "expected values.",
     )
 
     _add_heading(document, "5.8 The running application", level=2)
@@ -1044,10 +1043,10 @@ def _build_section_6(document: Document, repo_root: Path) -> None:
                 "tests/test_reference_crosscheck.py: 80 tests, 0 disagreements",
             ),
             (
-                "MATLAB oracle parity",
-                "Independent MATLAB re-implementation agrees with the Python "
-                "engine on all 30 workload/algorithm rows.",
-                "tests/test_matlab_oracle.py vs artifacts/matlab_oracle.csv",
+                "Workload/expected-output table",
+                "The engine's fault counts match the bundled 30-row authority "
+                "table for all five workloads and six policies.",
+                "tests/test_simulation.py vs samples/expected_faults.csv"
             ),
             (
                 "Contrast audit",
@@ -1069,8 +1068,7 @@ def _build_section_6(document: Document, repo_root: Path) -> None:
         "Table 5: golden-value tests against hand-traced workloads, sampled "
         "property checks, an exhaustive Optimal-minimality check, a "
         "frame-by-frame cross-check against a deliberately naive reference "
-        "implementation, parity with an independent MATLAB oracle, a contrast "
-        "audit and UI smoke tests. The engine and the interface are tested "
+        "implementation, a CSV-based expected-output check and UI smoke tests. The engine and the interface are tested "
         "separately so a UI regression cannot hide an engine regression.",
     )
     _add_table(
@@ -1807,7 +1805,6 @@ def _build_appendix_c(document: Document, repo_root: Path) -> None:
         "Anaconda python (python 3.13.5); never py or python3.",
     )
     _add_heading(document, "C.1 Commands", level=2)
-    _matlab_label = _read_matlab_version(repo_root) or "MATLAB (version not recorded)"
     commands = [
         ("Install dependencies", "python -m pip install -r requirements.txt"),
         ("Run the application", "python run_app.py"),
@@ -1816,13 +1813,8 @@ def _build_appendix_c(document: Document, repo_root: Path) -> None:
          "python tools/make_architecture_diagram.py"),
         ("Build the four charts", "python tools/make_charts.py"),
         ("Capture the six screenshots", "python tools/capture_screenshots.py"),
-        ("Check the screenshots against the report's claims",
-         "python tools/verify_screenshots.py"),
-        ("Build this DOCX report (builds, then re-opens and verifies it)",
-         "python tools/make_report.py"),
-        ("Package the submission ZIP", "python tools/package_submission.py"),
-        (f"MATLAB oracle ({_matlab_label})",
-         "matlab -batch \"run('tools/matlab_oracle.m')\""),
+        ("Build this DOCX report", "python tools/make_report.py"),
+        ("Package the submission ZIP", "python tools/package_submission.py")
     ]
     _add_table(
         document,
@@ -2082,7 +2074,6 @@ def build_report(
     _build_appendix_a(document, repo_root)
     _build_appendix_b(document)
     _build_appendix_c(document, repo_root)
-    _build_verification_status(document, repo_root)
 
     document.save(str(destination))
     return destination

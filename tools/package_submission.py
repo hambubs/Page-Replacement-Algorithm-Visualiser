@@ -27,7 +27,7 @@ INCLUDE_DIRS = ("src", "tests", "tools", "samples", "notebooks", "docs", "artifa
 INCLUDE_FILES = (
     "README.md",
     "requirements.txt",
-    "requirements-dev.txt",
+    "pytest.ini",
     "run_app.py",
     ".gitignore",
     ".gitattributes",

@@ -1,143 +1,132 @@
-# Comp Arch Project — Page Replacement Algorithm Visualiser
+# Page Replacement Algorithm Visualiser
 
-Python desktop visualiser for an MSc DFIS Computer Architecture activity. It
-models a fixed-size physical-memory frame set and compares six page-replacement
-algorithms on a user-supplied reference string:
+**MSc DFIS — Computer Architecture activity**  
+**Student:** Sahil Thanveer Ra  
+**Register number:** 26MSDFR022
 
-- Required by the assignment sheet: FIFO, LRU, Optimal.
-- Extra depth: LFU, MRU, Clock (second chance).
+A Python/PyQt5 desktop project that compares page-replacement policies for a fixed set of memory frames. It accepts a reference string, runs the selected policy, and shows the frame contents, page hits, page faults, evicted pages, charts and a summary.
 
-The application shows a step-by-step frame grid, a page-fault table, an event
-timeline, summary statistics and four comparison charts. The simulation engine
-is independent of the PyQt5 interface and is covered by pytest tests.
+The project implements:
 
-## Requirements
+- **FIFO** — evicts the page that was loaded first
+- **LRU** — evicts the least-recently used resident page
+- **Optimal** — evicts the resident page whose next use is furthest in the future
+- **LFU, MRU and Clock** — additional comparisons for depth
 
-- Windows with Python 3.13 (`python` on PATH).
-- PyQt5, matplotlib, python-docx, Pillow. Pytest is used for development.
+## What the project demonstrates
+
+A page fault occurs when the referenced page is not in memory. If every frame is already occupied, the replacement policy chooses a resident page to evict.
+
+Given:
 
 ```text
-python -m pip install -r requirements.txt
+Reference string: 7 0 1 2 0 3 0 4 2 3 0 3 2
+Frames:            3
+Policy:            FIFO
 ```
 
-## Run the desktop app
+the FIFO result is **10 page faults and 3 hits**. The interface can also step through the run and display every frame state.
 
-```text
+## How it works
+
+The project has three small layers:
+
+1. **Algorithms** — `src/prv/algorithms.py` defines each replacement policy.
+2. **Simulation engine** — `src/prv/engine.py` loads pages, records hits/faults, calls the policy when a frame is full and returns every step.
+3. **PyQt5 interface** — `src/prv/ui/main_window.py` provides input controls, the step table, frame grid, timeline, comparison charts and summary.
+
+The core engine loop is conceptually:
+
+```python
+for index, page in enumerate(reference):
+    if page in frames:
+        record_hit(page)
+    else:
+        record_fault(page)
+
+        if None in frames:
+            load_into_empty_frame(page)
+        else:
+            victim = policy.choose_victim(frames)
+            evict_and_load(victim, page)
+```
+
+Each policy implements a victim-selection method. For example, FIFO keeps a queue of resident pages and evicts the first one that entered memory.
+
+```python
+class FifoPolicy:
+    def choose_victim(self, frames):
+        return frames.index(self.queue[0])
+```
+
+## Assignment deliverables
+
+| Deliverable | Evidence in this repository |
+|---|---|
+| Working Python simulation | `run_app.py`, `src/prv/` |
+| Frame model and reference-string input | `src/prv/engine.py`, `src/prv/ui/main_window.py` |
+| FIFO, LRU and Optimal implementations | `src/prv/algorithms.py` |
+| Page-fault table | Final report: Appendix A / Table 9 |
+| Page-fault chart | `artifacts/charts/faults_per_algorithm.png` |
+| Architecture / block diagram | `docs/architecture_diagram.png` |
+| Test inputs and expected outputs | `samples/workloads.csv`, `samples/expected_faults.csv` |
+| Tested implementation | `tests/test_simulation.py` |
+| Screenshots of the running app | `artifacts/screenshots/` |
+| Functional/performance analysis and limitations | Final report |
+| Final report | `artifacts/reports/Page_Replacement_Algorithm_Visualiser_Report.docx` |
+| Viva preparation | Final report: Appendix B |
+
+## Run the application
+
+Windows, Python 3.13:
+
+```powershell
+python -m pip install -r requirements.txt
 python run_app.py
 ```
 
-## Run the tests
+The application requires PyQt5, matplotlib and python-docx.
 
-```text
+## Run the test cases
+
+The tests use the bundled workload and fault-count files. They are deliberately small and relate directly to the assignment:
+
+```powershell
 python -m pytest -q
 ```
 
-## Generate the evidence and report
+The test file is `tests/test_simulation.py`:
 
-```text
+- all five bundled workloads
+- all six policies
+- 30 expected-vs-actual fault counts
+- the textbook workload, the FIFO step-4 eviction and the Optimal tie-break
+- the FIFO Belady-anomaly case
+- a repeated-page case
+
+## Rebuild the evidence
+
+```powershell
 python tools/make_architecture_diagram.py
 python tools/make_charts.py
 python tools/capture_screenshots.py
-python tools/verify_screenshots.py
 python tools/make_report.py
 ```
 
-Charts used in the report are written to `artifacts/charts/`, screenshots to
-`artifacts/screenshots/`, and the report to `artifacts/reports/`.
-
-`tools/verify_screenshots.py` reads the captured PNGs back and checks the
-claims the report makes about them (all thirteen step rows, all six comparison
-rows and all six fault-ledger rows are visible, the expected colours are
-present, no scrollbar groove is painted off-palette). The capture itself
-asserts that both comparison charts and all five statistic tiles are visible
-and wholly inside the captured window, and fails otherwise.
-
-`tools/make_report.py` builds the DOCX and then re-opens it with
-`tools/verify_report.py`, which checks the embedded images against their
-source files, the trace tables and the workload fault matrix against
-`prv.engine.run`, the expected-vs-actual test-case table against
-`samples/expected_faults.csv`, the figure numbering, the viva question count
-and the MATLAB provenance; the build fails if any check fails.
-
-If you change the interface, re-run the capture and the report build before
-running the tests: `tests/test_evidence_tools.py` fails when the committed
-evidence no longer matches the code.
-
-## MATLAB cross-check oracle
-
-`tools/matlab_oracle.m` is an independent MATLAB re-implementation of all six
-policies. It resolves its own paths, so it can be run from anywhere:
+## Project structure
 
 ```text
-matlab -batch "run('tools/matlab_oracle.m')"
+src/prv/       engine, algorithms, Qt interface, charts and report generator
+tests/         assignment test inputs and expected outputs
+samples/       workloads and expected page-fault counts
+tools/         artifact-generation scripts
+artifacts/     charts, screenshots and the built DOCX report
+docs/          architecture / block diagram
 ```
 
-Run it from the repository root; the script resolves the project root from its
-own location, so it finds `samples/workloads.csv` and `artifacts/` wherever
-the repository was cloned.
+## Limitations
 
-It writes `artifacts/matlab_oracle.csv`, which `tests/test_matlab_oracle.py`
-compares against the Python engine row by row. The script prints the MATLAB
-version, the script path and the output path, so the captured console output
-in `artifacts/matlab_run.log` records exactly which run produced the CSV.
-(MATLAB writes UTF-16 on Windows; the transcript in the repository is stored
-as UTF-8 with the same text so that it stays readable in a diff, and the
-report's reader accepts either encoding.)
-
-## Project layout
-
-```text
-Comp Arch Project/
-├── src/prv/            simulation engine, algorithms, theme, Qt interface, charts, DOCX report
-├── tests/              golden values, invariants, properties, cross-check, MATLAB parity, evidence checks
-├── tools/              diagram, charts, screenshot capture + verification, report build + verification, packaging, MATLAB oracle
-├── samples/            bundled workloads and expected fault counts (the authority for fault counts)
-├── notebooks/          Jupyter demonstration of the same engine, executed with its outputs saved
-├── docs/               architecture / block diagram
-└── artifacts/          committed evidence: charts, screenshots, CSVs and the built DOCX report
-```
-
-`artifacts/` and `docs/` hold generated files, but they are committed on
-purpose: the report embeds them and `tools/verify_report.py` hashes each
-embedded image against its source file, so the evidence in the repository is
-the evidence in the report.
-
-Everything else that a working copy produces — `__pycache__/`,
-`.pytest_cache/`, editor folders and `dist/` — is ignored by `.gitignore` and
-is not part of the published repository.
-
-## Package the submission
-
-```text
-python tools/package_submission.py
-```
-
-Writes `dist/Comp_Arch_Project_Submission.zip` containing the source, tests,
-tools, samples, executed notebook, documentation, charts, screenshots and the
-DOCX report. The ZIP is ignored by git: this repository is itself the
-submission, and the ZIP is just a portable copy of it.
-
-## Honest status
-
-The simulation engine and the automated tests are the authority for the fault
-counts, and the evidence pack has been generated on this machine:
-
-- `python -m pytest -q` — 517 passed, 1 skipped (the skip is a tab-caption
-  raster comparison that cannot run on the offscreen Qt platform; its
-  structural check still runs).
-- `artifacts/matlab_oracle.csv` — 30 rows written by MATLAB R2026b Update 1
-  (version 26.2.0.3433840) via `tools/matlab_oracle.m`, captured in
-  `artifacts/matlab_run.log`; every row agrees with the Python engine.
-- `artifacts/contrast_report.csv` — 19 of 19 required colour pairs pass
-  WCAG AA normal (4.5:1); two optional legacy-token pairs are documented
-  failures in the report.
-- `artifacts/screenshots/` (6, captured at 1280 x 1000),
-  `artifacts/charts/` (4) and `docs/architecture_diagram.png` (1) — generated
-  by the commands above and checked by `tools/verify_screenshots.py`.
-- `artifacts/reports/` — the DOCX report, rebuilt by `tools/make_report.py`
-  and verified against the code by `tools/verify_report.py`.
-
-What remains UNVERIFIED is stated explicitly in the report's verification
-status table: the MATLAB oracle covers the six policies on the five bundled
-workloads only, and the wall-clock timings are a property of this machine
-rather than of the algorithms.
+- Optimal replacement needs the complete reference string in advance and is therefore an offline reference policy, not a typical real-time OS policy.
+- The UI is a fixed-frame visual model; it does not model physical memory address translation or disk I/O.
+- LFU, MRU and Clock are additional comparisons and use the tie-break rules documented in the report.
+- Timing varies between machines and the performance figures are not a policy ranking.

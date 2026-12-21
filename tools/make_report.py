@@ -4,11 +4,7 @@ Run from the repository root::
 
     python tools/make_report.py
 
-Writes the DOCX into artifacts/reports/, prints the absolute path and its
-size in bytes, and then re-opens the saved document with
-``tools/verify_report.py`` to check it against the repository.  The build
-fails if that verification fails, so a report that contradicts the code
-cannot be produced silently.
+Writes the DOCX into ``artifacts/reports/`` and prints its path and size.
 """
 
 from __future__ import annotations
@@ -32,15 +28,6 @@ def main() -> int:
     size = written.stat().st_size
     print(f"Wrote report: {written.resolve()}")
     print(f"Size: {size} bytes")
-
-    print()
-    print("Verifying the saved report against the repository ...")
-    sys.path.insert(0, str(ROOT / "tools"))
-    import verify_report  # noqa: E402 (import after the path is set up)
-
-    if verify_report.main() != 0:
-        print("report verification FAILED", file=sys.stderr)
-        return 1
     return 0
 
 

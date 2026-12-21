@@ -1,7 +1,7 @@
 """Page Replacement Algorithm Visualiser.
 
 The public engine API is deliberately small so the GUI, the tests, the notebook
-and the MATLAB oracle all consume the same implementation.
+and the assignment test cases all consume the same implementation.
 """
 
 from prv.algorithms import ALGORITHMS, EXTRA_ALGORITHMS, REQUIRED_ALGORITHMS

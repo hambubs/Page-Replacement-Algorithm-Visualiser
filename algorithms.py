@@ -6,8 +6,8 @@ from bisect import bisect_right
 from collections import defaultdict
 from typing import Dict, List, Optional, Sequence
 
-from prv.models import RunResult, Step
-from prv.validation import InputError, parse_frames
+from models import RunResult, Step
+from validation import InputError, parse_frames
 
 REQUIRED_ALGORITHMS = ("FIFO", "LRU", "Optimal")
 EXTRA_ALGORITHMS = ("LFU", "MRU", "Clock")

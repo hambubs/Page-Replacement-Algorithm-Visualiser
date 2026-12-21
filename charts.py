@@ -4,9 +4,9 @@ Nothing here touches pyplot, so the module works with any backend (including
 the Qt backend the desktop app uses) and inside a display-less test run. Every
 builder returns a :class:`matplotlib.figure.Figure` sized for the deck; the UI
 agent embeds it and the report agent exports it with
-:func:`prv.export.export_figure_png`.
+a bare matplotlib Figure.
 
-Palette values are imported from :mod:`prv.theme` rather than duplicated, so
+Palette values are imported from the local theme module rather than duplicated, so
 the charts follow the deck's ivory / terracotta / sage identity.
 """
 
@@ -21,9 +21,9 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 
-from prv import theme
-from prv.models import RunResult
-from prv.stats import frame_sweep
+import theme
+from models import RunResult
+from stats import frame_sweep
 
 __all__ = [
     "build_cumulative_faults",

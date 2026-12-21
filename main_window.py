@@ -2,12 +2,12 @@
 
 A single warm-ivory page: header, controls card, four tabs (Simulation,
 Step Table, Comparison, Summary) and a dark console strip. All styling comes
-from ``prv.theme.qss()`` — this module adds no colours of its own. There are no
+from ``theme.qss()`` — this module adds no colours of its own. There are no
 modal dialogs: validation problems appear in the inline warn badge and are
 mirrored in the console in the theme error colour.
 
 Public API (used by ``tools/capture_screenshots.py`` and
-``tests/test_ui_smoke.py``):
+the minimal simulation test file):
 
 - ``MainWindow()``
 - ``.set_reference_text(text)``
@@ -56,13 +56,13 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-import prv.theme as theme
-from prv.algorithms import ALGORITHMS
-from prv.engine import compare, run
-from prv.models import RunResult
-from prv.stats import percent
-from prv.ui.widgets import FrameCell, MessageBadge, StatCell, StepChip, repolish
-from prv.validation import InputError, parse_reference
+import theme as theme
+from algorithms import ALGORITHMS
+from engine import compare, run
+from models import RunResult
+from stats import percent
+from widgets import FrameCell, MessageBadge, StatCell, StepChip, repolish
+from validation import InputError, parse_reference
 
 EMPTY_GRID_TEXT = "Press Run to simulate the reference string."
 GRID_COLUMNS = 4
@@ -914,7 +914,7 @@ class MainWindow(QMainWindow):
             )
             return
         try:
-            from prv.charts import (  # lazy: charts may not exist yet
+            from charts import (  # lazy: charts may not exist yet
                 build_cumulative_faults,
                 build_faults_per_algorithm,
             )

@@ -3,9 +3,9 @@
 Import the window directly so that a missing PyQt5 never breaks engine-only
 usage of the package::
 
-    from prv.ui.main_window import MainWindow
+    from main_window import MainWindow
 
-Styling comes exclusively from :func:`prv.theme.qss`; no colours are defined
+Styling comes exclusively from :func:`theme.qss`; no colours are defined
 here.
 """
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Dict, Iterable, Sequence
 
-from prv.algorithms import ALGORITHMS, simulate
-from prv.models import RunResult
+from algorithms import ALGORITHMS, simulate
+from models import RunResult
 
 
 def run(reference: Sequence[int], frame_count: int, algorithm: str) -> RunResult:

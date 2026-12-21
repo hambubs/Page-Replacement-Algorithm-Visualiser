@@ -21,7 +21,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-import prv.theme as theme
+import theme as theme
 
 
 def repolish(widget: QWidget) -> None:

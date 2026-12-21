@@ -2,7 +2,7 @@
 
 The assignment's "Testing and Analysis" criterion asks for test inputs and
 expected outputs.  This file implements them as pytest assertions against the
-bundled ``samples/expected_faults.csv`` authority, plus a handful of hand-traced
+bundled ``expected_faults.csv`` authority, plus a handful of hand-traced
 checks on the textbook workload.
 
 Run with::
@@ -17,14 +17,14 @@ from pathlib import Path
 
 import pytest
 
-from prv.engine import run
-from prv.validation import parse_frames, parse_reference
+from engine import run
+from validation import parse_frames, parse_reference
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parent
 ALGORITHMS = ("FIFO", "LRU", "Optimal", "LFU", "MRU", "Clock")
 
 WORKLOADS: dict[str, tuple[tuple[int, ...], int]] = {}
-with (REPO / "samples" / "workloads.csv").open(newline="", encoding="utf-8-sig") as handle:
+with (REPO / "workloads.csv").open(newline="", encoding="utf-8-sig") as handle:
     for row in csv.DictReader(handle):
         WORKLOADS[row["name"]] = (
             parse_reference(row["reference"]),
@@ -32,7 +32,7 @@ with (REPO / "samples" / "workloads.csv").open(newline="", encoding="utf-8-sig")
         )
 
 EXPECTED: dict[tuple[str, str], int] = {}
-with (REPO / "samples" / "expected_faults.csv").open(newline="", encoding="utf-8-sig") as handle:
+with (REPO / "expected_faults.csv").open(newline="", encoding="utf-8-sig") as handle:
     for row in csv.DictReader(handle):
         EXPECTED[(row["name"], row["algorithm"])] = int(row["faults"])
 

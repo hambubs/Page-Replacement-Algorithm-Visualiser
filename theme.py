@@ -3,7 +3,7 @@
 The warm ivory / terracotta / sage identity is inherited from the four existing
 HTML dashboards. Four small-text shades were darkened so WCAG AA contrast holds
 at 11-18 px; the ratios are computed by :func:`contrast_ratio` and asserted in
-tests/test_theme_contrast.py.
+the simple interface test.
 
 Font roles use Windows-native faces because the deck's webfonts are not
 installed on the target machine: Georgia (display), Segoe UI (body), Consolas
@@ -330,7 +330,7 @@ QTabBar::tab {
    from one font metric and paints the caption with another whenever a
    sub-control declares a weight, which clipped the leading glyph of the tab
    captions ("Simulation" rendered as "imulation").  The weight is applied to
-   the tab bar font in code instead (see prv.ui.main_window._build_tabs). */
+   the tab bar font in code instead (see main_window._build_tabs). */
 QTabBar::tab:selected {
     color: $TEXT_PRIMARY;
     border-bottom: 3px solid $ACCENT_GOLD;
